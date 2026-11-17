@@ -49,19 +49,19 @@ ExactFluxSolver реализует этот метод через solve_riemann 
 
 Для воспроизводимого запуска используйте полный действующий файл examples/toro_1.yaml либо копию config.yaml. Обязательные группы: gas.gamma; method.solver=exact, method.scheme=none; domain.x_min/x_max/discontinuity; initial.left/right с rho,u,p; boundary.left/right с type; output.destination/file/sample_x/sample_time. Для type=fixed нужны также rho,u,p в соответствующем boundary. Поля boundary пока проверяются, но не участвуют в расчёте одного разрыва.
 
-Парсер принимает вложенные скалярные ключи с отступами по два пробела и комментарии. Он не принимает YAML-списки, inline-словари и ссылки. Неизвестные и повторные ключи отклоняются. Проверяются конечность чисел, gamma>1, rho,p>0, x_min<x0<x_max, sample_time>0 и sample_x внутри области. Ошибка выводится в stderr, код 1. Вакуум определяется отдельно; prac15 завершает его диагностикой, а export_case не пишет новые CSV и возвращает код 2.
+Парсер принимает вложенные скалярные ключи с отступами по два пробела и комментарии. Он не принимает YAML-списки, inline-словари и ссылки. Неизвестные и повторные ключи отклоняются. Проверяются конечность чисел, gamma>1, rho,p>0, x_min<x0<x_max, sample_time>0 и sample_x внутри области. Ошибка выводится в stderr, код 1. Вакуум определяется отдельно; riemann-solver завершает его диагностикой, а export_case не пишет новые CSV и возвращает код 2.
 
 Поля domain.cells, time.cfl, output.times, output.directory, output.format и схема godunov относятся к проекту сеточной версии: сегодня такой YAML не запустится. Для будущей версии понадобятся N>0, допустимое CFL, отсортированные моменты вывода и собственная проверка совместимости схемы с решателем.
 
 ## 5.2. Выходные данные (2.5)
 
-prac15 записывает текст в консоль либо в output.file из YAML. Файл перезаписывается при каждом запуске. export_case принимает YAML и необязательный каталог CSV (по умолчанию output/custom); export_toro пишет данные пяти тестов в output/cases/toro_N. Экспорт создаёт metadata.csv, profile.csv, xt_density.csv и pu_curves.csv. Каталог создаётся автоматически. scripts/plot_case.py и scripts/plot_all.py строят PNG по этим CSV; место рисунков задаётся аргументом --figure-dir. output.file не управляет путями CSV и PNG.
+riemann-solver записывает текст в консоль либо в output.file из YAML. Файл перезаписывается при каждом запуске. export_case принимает YAML и необязательный каталог CSV (по умолчанию output/custom); export_toro пишет данные пяти тестов в output/cases/toro_N. Экспорт создаёт metadata.csv, profile.csv, xt_density.csv и pu_curves.csv. Каталог создаётся автоматически. scripts/plot_case.py и scripts/plot_all.py строят PNG по этим CSV; место рисунков задаётся аргументом --figure-dir. output.file не управляет путями CSV и PNG.
 
 metadata.csv хранит параметры и найденное решение, но не содержит commit, дату, компилятор или сведения о запуске. Форматы HDF5/XDMF, контрольные точки и автоматическое версионирование каталогов пока не реализованы. Для будущих сеточных расчётов можно предусмотреть каталог вида output/<case>/<run-id>/ с копией входного файла, полями и метаданными, а для крупных массивов — HDF5/XDMF после выбора библиотек и схемы параллельного вывода.
 
 ## 5.3. Сборка и дерево проекта (2.6)
 
-В корне находятся include/ (API), src/ (реализации), tests/toro_tests.cpp, examples/toro_*.yaml, tools/export_case.cpp и export_toro.cpp, scripts/plot_*.py, main.cpp, config.yaml, CMakeLists.txt и requirements.txt. CMake собирает библиотеки prac15_config, prac15_riemann, prac15_toro, prac15_export и программы prac15, toro_tests, export_toro, export_case. Код C++17 не требует внешних библиотек; Python-графика использует numpy и matplotlib.
+В корне находятся include/ (API), src/ (реализации), tests/toro_tests.cpp, examples/toro_*.yaml, tools/export_case.cpp и export_toro.cpp, scripts/plot_*.py, main.cpp, config.yaml, CMakeLists.txt и requirements.txt. CMake собирает библиотеки riemann_config, riemann_core, riemann_toro, riemann_export и программы riemann-solver, toro_tests, export_toro, export_case. Код C++17 не требует внешних библиотек; Python-графика использует numpy и matplotlib.
 
 Проверенная локальная среда: GCC 13.3.0, CMake 3.28.3. Для GNU/Clang цели получают -Wall -Wextra -Wpedantic. Проверка Clang, MPI и HDF5 не заявляется. Команды из корня проекта:
 
@@ -69,7 +69,7 @@ metadata.csv хранит параметры и найденное решени�
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j4
 ctest --test-dir build --output-on-failure
-./build/prac15 examples/toro_1.yaml
+./build/riemann-solver examples/toro_1.yaml
 ./build/export_case examples/toro_1.yaml output/my_case
 .venv/bin/python scripts/plot_case.py output/my_case \
   --figure-dir output/my_case/figures
