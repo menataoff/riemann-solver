@@ -19,6 +19,17 @@ SOURCES = [ROOT / "docs/hw15a_part6.md", ROOT / "docs/hw15a_part7.md"]
 BASE_PAGES = 30
 WIDTH, HEIGHT = 595.28, 841.89
 LEFT, RIGHT, TOP, BOTTOM = 47, 47, 60, 785
+# Первая часть PDF была свёрстана до появления этого сборщика. В ней графики
+# частей 2 и 3 — растровые объекты, обрезанные сверху при вёрстке страницы.
+# Обновляем их из тех же PNG, которые показаны в docs/figures.
+EARLIER_FIGURES = {
+    **{number + 2: ROOT / f"docs/figures/hw15a_part2/toro_{number}.png"
+       for number in range(1, 6)},
+    10: ROOT / "docs/figures/hw15a_part3/diagnostics.png",
+    11: ROOT / "docs/figures/hw15a_part3/density_godunov.png",
+    12: ROOT / "docs/figures/hw15a_part3/density_gk.png",
+    13: ROOT / "docs/figures/hw15a_part3/density_gkr.png",
+}
 
 
 def plain(value):
@@ -178,6 +189,20 @@ def main():
         writer = PdfWriter()
         for page in source.pages[:BASE_PAGES]:
             writer.add_page(page)
+        for page_index, path in EARLIER_FIGURES.items():
+            images = writer.pages[page_index].images
+            if len(images) != 1:
+                raise RuntimeError(f"На странице {page_index + 1} ожидался один график")
+            target = images[0]
+            with Image.open(path) as source_image:
+                width, height = target.image.size
+                if source_image.width != width or source_image.height < height:
+                    raise RuntimeError(f"Размер {path} не совпадает с макетом PDF")
+                # В исходной вёрстке обрезана верхняя полоса PNG: сохраняем
+                # ту же область, чтобы положение графика на странице не менялось.
+                cropped = source_image.convert("RGB").crop(
+                    (0, source_image.height - height, width, source_image.height))
+                target.replace(cropped, quality=100, subsampling=0)
         for page in PdfReader(str(extra)).pages:
             writer.add_page(page)
         writer.add_metadata({"/Title": "Группа 04: схемы Годунова, ГК и ГКР",
