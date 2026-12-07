@@ -30,6 +30,15 @@ EARLIER_FIGURES = {
     12: ROOT / "docs/figures/hw15a_part3/density_gk.png",
     13: ROOT / "docs/figures/hw15a_part3/density_gkr.png",
 }
+DETAIL_FIGURES = [
+    (f"Торо {number}: увеличенные участки",
+     ROOT / f"docs/figures/hw15a_part2/toro_{number}_detail.png")
+    for number in range(1, 6)
+] + [
+    (f"{name}: индивидуальные пределы CFL, увеличенные участки",
+     ROOT / f"docs/figures/hw15a_part3/density_{scheme}_detail.png")
+    for scheme, name in (("godunov", "Годунов"), ("gk", "ГК"), ("gkr", "ГКР"))
+]
 
 
 def plain(value):
@@ -175,6 +184,11 @@ def main():
         extra = Path(directory) / "extra.pdf"
         with PdfPages(extra) as pdf:
             pages = Pages(pdf)
+            pages.heading(1, "Увеличенные участки частей 2 и 3")
+            pages.paragraph("Основные профили показаны в частях 2 и 3. Здесь отдельно приведены "
+                            "участки с узкими фронтами, следами и колебаниями.")
+            for title, path in DETAIL_FIGURES:
+                pages.picture(title, path)
             for path in SOURCES:
                 for kind, value in blocks(path):
                     if kind == "heading":
