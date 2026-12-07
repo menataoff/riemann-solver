@@ -50,6 +50,29 @@ void check_godunov_step(const GridScheme& scheme, const RiemannFluxSolver& solve
          (left.p + right.p) / (gamma_gas - 1), "energy balance");
 }
 
+void check_observer(const GridScheme& scheme, const RiemannFluxSolver& solver) {
+    const PrimitiveState left{1, 0, 1}, right{0.125, 0, 0.1};
+    auto watched = make_riemann_grid(8, 0, 1, 0.5, left, right, gamma_gas);
+    auto plain = watched;
+    std::size_t calls = 0;
+    double previous_time = 0.0;
+    const auto run = evolve(watched, scheme, solver, gamma_gas, 0.45, 0.1,
+                            GridBoundary::Transmissive,
+                            [&](const Grid1D& snapshot, const RunStatistics& stats) {
+                                ++calls;
+                                require(stats.steps == calls && stats.time > previous_time,
+                                        "observer must see accepted steps in order");
+                                require(snapshot.cells.size() == watched.cells.size(),
+                                        "observer must see the whole grid");
+                                previous_time = stats.time;
+                            });
+    const auto baseline = evolve(plain, scheme, solver, gamma_gas, 0.45, 0.1);
+    require(calls == run.steps && run.time == baseline.time, "observer final statistics");
+    for (std::size_t i = 0; i < watched.cells.size(); ++i) {
+        near(watched.cells[i].rho, plain.cells[i].rho, "observer changes the solution");
+    }
+}
+
 void check_cut_cell() {
     const PrimitiveState left{2, 1, 1}, right{1, -2, 0.4};
     auto grid = make_riemann_grid(2, 0, 1, 0.125, left, right, gamma_gas);
@@ -197,6 +220,7 @@ int main() {
         const auto scheme = make_scheme("godunov");
         check_constant(*scheme, *solver);
         check_godunov_step(*scheme, *solver);
+        check_observer(*scheme, *solver);
         check_cut_cell();
         check_periodic_contact(*scheme, *solver);
         check_kolgan(*solver);

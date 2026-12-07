@@ -3,6 +3,7 @@
 #include "grid_scheme.hpp"
 #include "riemann_flux_solver.hpp"
 
+#include <functional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -27,6 +28,10 @@ struct RunStatistics {
     std::size_t replacements = 0;
 };
 
+// Получает только полностью проверенный и принятый слой после каждого шага.
+// Отсутствие наблюдателя сохраняет прежний режим без промежуточного вывода.
+using StepObserver = std::function<void(const Grid1D&, const RunStatistics&)>;
+
 // При остановке сетка содержит последний принятый слой. В статистике остаются
 // время и число завершённых шагов, а также все замены вплоть до места ошибки.
 class EvolutionStopped : public std::runtime_error {
@@ -42,4 +47,5 @@ enum class GridBoundary { Transmissive, Periodic };
 
 RunStatistics evolve(Grid1D& grid, const GridScheme& scheme, const RiemannFluxSolver& solver,
                      double gamma, double cfl, double output_time,
-                     GridBoundary boundary = GridBoundary::Transmissive);
+                     GridBoundary boundary = GridBoundary::Transmissive,
+                     const StepObserver& observer = {});

@@ -66,7 +66,8 @@ struct LayerCell {
 } // namespace
 
 RunStatistics evolve(Grid1D& grid, const GridScheme& scheme, const RiemannFluxSolver& solver,
-                     double gamma, double cfl, double output_time, GridBoundary boundary) {
+                     double gamma, double cfl, double output_time, GridBoundary boundary,
+                     const StepObserver& observer) {
     const std::size_t n = grid.cells.size();
     if (n == 0 || !std::isfinite(grid.dx) || grid.dx <= 0.0 || !std::isfinite(cfl)
         || cfl <= 0.0 || !std::isfinite(output_time) || output_time <= 0.0) {
@@ -134,6 +135,9 @@ RunStatistics evolve(Grid1D& grid, const GridScheme& scheme, const RiemannFluxSo
             grid.cells.swap(next);
             ++stats.steps;
             stats.time = dt == remaining ? output_time : stats.time + dt;
+            // Снимок видит только опубликованный слой. При ошибке очередного
+            // шага сетка и статистика останутся на последнем успешном шаге.
+            if (observer) observer(grid, stats);
         }
     } catch (const std::exception& error) {
         std::ostringstream message;
