@@ -66,6 +66,9 @@ target_link_libraries(export_part4 PRIVATE prac15_toro prac15_config prac15_grid
 add_executable(export_part5 tools/export_part5.cpp)
 target_link_libraries(export_part5 PRIVATE prac15_config prac15_grid)
 
+add_executable(export_part6 tools/export_part6.cpp)
+target_link_libraries(export_part6 PRIVATE prac15_config prac15_toro prac15_artifacts)
+
 add_executable(export_case tools/export_case.cpp)
 target_link_libraries(export_case PRIVATE prac15_export)
 
@@ -84,5 +87,6 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(export_part3 PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(export_part4 PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(export_part5 PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(export_part6 PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(export_case PRIVATE -Wall -Wextra -Wpedantic)
 endif()
