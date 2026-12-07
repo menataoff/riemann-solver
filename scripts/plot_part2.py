@@ -9,7 +9,6 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.ticker import FuncFormatter, MaxNLocator
 import numpy as np
 
 from part2_waves import exact_fronts, exact_line, transition_widths
@@ -17,15 +16,15 @@ from plot_profiles import read_metadata
 
 
 SCHEMES = {
-    "godunov": ("Годунов", "#28689a", "-", "o"),
-    "gk": ("ГК", "#b25113", "--", "^"),
-    "gkr": ("ГКР", "#087864", "-.", "s"),
+    "godunov": ("Годунов", "#245f91"),
+    "gk": ("ГК", "#bb591f"),
+    "gkr": ("ГКР", "#15796c"),
 }
 FIELDS = {"rho": "Плотность ρ", "u": "Скорость u", "p": "Давление p", "e": "Удельная внутренняя энергия e"}
 CASE_TITLES = ["Задача Сода", "Два веера разрежения", "Сильная правая ударная волна",
                "Сильная левая ударная волна", "Две ударные волны"]
-# Нижние две панели показывают те же точки вблизи волн. На общей шкале
-# вариации порядка процента за ударом и давление в центре теста 2 почти сливаются.
+# Увеличения сохраняем отдельным рисунком: четыре основные величины
+# остаются видны без дополнительных панелей и декоративных элементов.
 ZOOMS = {
     1: [("rho", "Контакт · плотность", (0.66, 0.80), (0.25, 0.44)),
         ("u", "За правым ударом · скорость", (0.78, 0.93), (0.9245, 0.931))],
@@ -59,48 +58,31 @@ def plot_case(directory: Path, figure_dir: Path, number: int) -> list[dict]:
     fronts = exact_fronts(meta)
     curves = {field: exact_line(exact, fronts, field) for field in FIELDS}
 
-    fig, axes = plt.subplots(3, 2, figsize=(9.0, 7.7), gridspec_kw={"height_ratios": [1, 1, 0.84]})
-    fig.subplots_adjust(left=0.082, right=0.978, bottom=0.066, top=0.834, hspace=0.64, wspace=0.27)
-    fig.suptitle(f"Торо {number}. {CASE_TITLES[number - 1]}", y=0.985, fontsize=14)
-    fig.text(0.5, 0.923, f"N = 200     CFL = 0,45     t = {time:g}".replace(".", ","),
-             ha="center", color="#45525e", fontsize=10)
-
-    whole = (float(meta["x_min"]), float(meta["x_max"]))
-    panels = [(field, title, whole, None) for field, title in FIELDS.items()] + ZOOMS[number]
-    for k, (ax, (field, title, xlim, ylim)) in enumerate(zip(axes.flat, panels)):
-        # Чёрная линия — точечный эталон. Маркеры отмечают данные в центрах
-        # ячеек; разные формы и штрихи помогают различать совпадающие профили.
-        for j, (name, (label, color, line, marker)) in enumerate(SCHEMES.items()):
+    def draw(ax, field, title, xlim=None, ylim=None):
+        for name, (label, color) in SCHEMES.items():
             d = profiles[name]
-            ax.plot(d["x"], d[field], color=color, ls=line, marker=marker, lw=1.3,
-                    ms=2.8, markerfacecolor="white", markeredgewidth=0.7,
-                    markevery=(j, 9) if k < 4 else (j % 2, 2), label=label)
-        ax.plot(*curves[field], color="#21262a", lw=1.3, label="Точное решение", zorder=4)
-        ax.set_xlim(*xlim)
+            ax.plot(d["x"], d[field], color=color, lw=1.25, label=label)
+        ax.plot(*curves[field], color="black", ls="--", lw=1.1, label="Точное решение")
+        ax.set(title=title, xlabel="x")
+        if xlim is not None:
+            ax.set_xlim(*xlim)
         if ylim is not None:
             ax.set_ylim(*ylim)
-        if k == 0:
-            for front in fronts:
-                ax.axvline(front.x, lw=0.75, ls=":", color="#6f7880", zorder=0)
-        ax.set_title(title, loc="left", fontsize=10.4, pad=4)
-        ax.yaxis.set_major_locator(MaxNLocator(nbins=4))
-        if k >= 4:
-            ax.xaxis.set_major_locator(MaxNLocator(nbins=5))
-            ax.set_facecolor("#f6f8fa")
-        else:
-            ax.set_xticks([0, 0.25, 0.5, 0.75, 1])
-        fmt = FuncFormatter(lambda value, _: f"{value:g}".replace(".", ","))
-        ax.xaxis.set_major_formatter(fmt)
-        ax.yaxis.set_major_formatter(fmt)
-        ax.tick_params(labelsize=8, length=3, color="#77818a")
-        ax.spines[["top", "right"]].set_visible(False)
-        ax.grid(axis="y", alpha=0.2)
-        if k >= 4:
-            ax.set_xlabel("x", fontsize=9, labelpad=1)
-    handles, labels = axes[0, 0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.906), ncol=4,
-               frameon=False, handlelength=2.8, columnspacing=2, fontsize=9.7)
+        ax.grid(alpha=0.2)
+
+    fig, axes = plt.subplots(2, 2, figsize=(9.0, 7.7), layout="constrained")
+    for ax, (field, title) in zip(axes.flat, FIELDS.items()):
+        draw(ax, field, title, (float(meta["x_min"]), float(meta["x_max"])))
+    axes[0, 0].legend(fontsize=8)
+    fig.suptitle(f"Торо {number}. {CASE_TITLES[number - 1]}")
     fig.savefig(figure_dir / f"toro_{number}.png", dpi=180, facecolor="white",
+                metadata={"Software": "Matplotlib · scripts/plot_part2.py"})
+    plt.close(fig)
+
+    fig, axes = plt.subplots(1, 2, figsize=(9.0, 3.3), layout="constrained")
+    for ax, (field, title, xlim, ylim) in zip(axes, ZOOMS[number]):
+        draw(ax, field, title, xlim, ylim)
+    fig.savefig(figure_dir / f"toro_{number}_detail.png", dpi=180, facecolor="white",
                 metadata={"Software": "Matplotlib · scripts/plot_part2.py"})
     plt.close(fig)
 
@@ -128,7 +110,7 @@ def main() -> None:
         writer.writeheader()
         for row in rows:
             writer.writerow({k: "" if isinstance(v, float) and not math.isfinite(v) else v for k, v in row.items()})
-    print(f"Пять рисунков в {args.figure_dir}, измерения в {args.data_dir / 'wave_widths.csv'}")
+    print(f"Пять основных рисунков и пять увеличений в {args.figure_dir}; измерения в {args.data_dir / 'wave_widths.csv'}")
 
 
 if __name__ == "__main__":
