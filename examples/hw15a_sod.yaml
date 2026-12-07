@@ -1,0 +1,31 @@
+# Задача Сода для проверки схем godunov, gk и gkr.
+gas:
+  gamma: 1.4
+method:
+  solver: exact
+  scheme: godunov
+domain:
+  x_min: 0.0
+  x_max: 1.0
+  discontinuity: 0.5
+  cells: 200
+time:
+  cfl: 0.45
+initial:
+  left:
+    rho: 1.0
+    u: 0.0
+    p: 1.0
+  right:
+    rho: 0.125
+    u: 0.0
+    p: 0.1
+boundary:
+  left:
+    type: transmissive
+  right:
+    type: transmissive
+output:
+  destination: file
+  file: output/hw15a_sod.csv
+  sample_time: 0.25

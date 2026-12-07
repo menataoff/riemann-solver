@@ -181,7 +181,7 @@ def main() -> None:
     if len(report.pages) < 7:
         raise RuntimeError("В исходном отчёте меньше семи страниц")
 
-    with tempfile.TemporaryDirectory(prefix="riemann_report_") as temp:
+    with tempfile.TemporaryDirectory(prefix="prac15_report_") as temp:
         directory = Path(temp)
         revised = directory / "revised_sections.pdf"
         last_page = create_pages(source, revised, directory / "preview")

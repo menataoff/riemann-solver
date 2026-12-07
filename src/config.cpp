@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -115,23 +116,29 @@ Config load_config(const std::string& file_name) {
     config.right_boundary = boundary(values, "boundary.right");
     config.output_destination = required(values, "output.destination");
     config.output_file = required(values, "output.file");
-    config.sample_x = number(values, "output.sample_x");
+    // У точного решателя есть один луч наблюдения. Сеточная схема выводит все ячейки.
+    if (config.scheme_name == "none" || values.count("output.sample_x")) {
+        config.sample_x = number(values, "output.sample_x");
+    }
     config.sample_time = number(values, "output.sample_time");
 
     if (config.gamma <= 1.0) throw std::runtime_error("gas.gamma must be greater than 1");
     if (config.solver_name != "exact") throw std::runtime_error("method.solver: only exact is available");
-    if (config.scheme_name != "none") throw std::runtime_error("method.scheme: only none is available in part 1");
+    if (config.scheme_name != "none" && config.scheme_name != "godunov"
+        && config.scheme_name != "gk" && config.scheme_name != "gkr") {
+        throw std::runtime_error("method.scheme must be none, godunov, gk or gkr");
+    }
     if (!(config.x_min < config.discontinuity && config.discontinuity < config.x_max)) {
         throw std::runtime_error("domain.discontinuity must lie inside the domain");
     }
-    if (config.sample_x < config.x_min || config.sample_x > config.x_max) {
+    if (values.count("output.sample_x") && (config.sample_x < config.x_min || config.sample_x > config.x_max)) {
         throw std::runtime_error("output.sample_x must lie inside the domain");
     }
     if (config.sample_time <= 0.0) throw std::runtime_error("output.sample_time must be positive");
     if (config.output_destination != "console" && config.output_destination != "file") {
         throw std::runtime_error("output.destination must be console or file");
     }
-    const std::set<std::string> known_keys{
+    std::set<std::string> known_keys{
         "gas.gamma", "method.solver", "method.scheme",
         "domain.x_min", "domain.x_max", "domain.discontinuity",
         "initial.left.rho", "initial.left.u", "initial.left.p",
@@ -140,6 +147,20 @@ Config load_config(const std::string& file_name) {
         "boundary.right.type", "boundary.right.rho", "boundary.right.u", "boundary.right.p",
         "output.destination", "output.file", "output.sample_x", "output.sample_time"
     };
+    if (config.scheme_name != "none") {
+        known_keys.insert("domain.cells");
+        known_keys.insert("time.cfl");
+        const double count = number(values, "domain.cells");
+        if (count < 1 || count > std::numeric_limits<int>::max() || count != std::floor(count)) {
+            throw std::runtime_error("domain.cells must be a positive integer");
+        }
+        config.cell_count = static_cast<int>(count);
+        config.cfl = number(values, "time.cfl");
+        if (config.cfl <= 0.0) throw std::runtime_error("time.cfl must be positive");
+        if (config.left_boundary.type != "transmissive" || config.right_boundary.type != "transmissive") {
+            throw std::runtime_error("grid schemes require transmissive boundaries on both sides");
+        }
+    }
     for (const auto& entry : values) {
         if (known_keys.count(entry.first) == 0) {
             throw std::runtime_error("Unknown config key: " + entry.first);
