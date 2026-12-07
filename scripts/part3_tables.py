@@ -87,4 +87,7 @@ def write_tables(runs: dict, directory: Path) -> None:
                     cells = [table_cell(runs[n, scheme, test, cfl]) for cfl in columns]
                     text.append(f"| Торо {test} | " + " | ".join(cells) + " |")
                 text.append("")
-    (directory / "tables.md").write_text("\n".join(text), encoding="utf-8")
+    # Сохранённая таблица использует CRLF; явная запись этих переводов строк
+    # даёт одинаковый файл после запуска в WSL и в Windows.
+    with (directory / "tables.md").open("w", encoding="utf-8", newline="") as file:
+        file.write("\r\n".join(text))
