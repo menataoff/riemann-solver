@@ -33,6 +33,10 @@ add_library(prac15_grid src/euler.cpp src/grid_scheme.cpp src/finite_volume.cpp 
 target_include_directories(prac15_grid PUBLIC include)
 target_link_libraries(prac15_grid PUBLIC prac15_riemann)
 
+add_library(prac15_artifacts src/artifact_metrics.cpp)
+target_include_directories(prac15_artifacts PUBLIC include)
+target_link_libraries(prac15_artifacts PUBLIC prac15_grid)
+
 add_executable(prac15 main.cpp)
 target_link_libraries(prac15 PRIVATE prac15_export)
 
@@ -69,6 +73,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(prac15_config PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(prac15_riemann PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(prac15_grid PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(prac15_artifacts PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(grid_tests PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(prac15_toro PRIVATE -Wall -Wextra -Wpedantic)
     target_compile_options(prac15_export PRIVATE -Wall -Wextra -Wpedantic)
