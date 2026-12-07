@@ -8,8 +8,6 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from matplotlib.lines import Line2D
-from matplotlib.ticker import FuncFormatter, MaxNLocator
 import numpy as np
 
 from part3_tables import CFLS, LIMIT_TESTS, SCHEMES, allowed, label, next_cfl, read_runs, write_tables
@@ -48,71 +46,53 @@ def read_profiles(directory: Path, test: int, runs: dict):
 
 
 def style_axis(ax):
-    ax.spines[["top", "right"]].set_visible(False)
-    ax.tick_params(labelsize=8, length=3)
-    ax.grid(axis="y", alpha=0.20)
-    fmt = FuncFormatter(lambda value, _: label(value))
-    ax.xaxis.set_major_formatter(fmt)
-    ax.yaxis.set_major_formatter(fmt)
-    ax.xaxis.set_major_locator(MaxNLocator(nbins=5))
-    ax.yaxis.set_major_locator(MaxNLocator(nbins=4))
+    ax.grid(alpha=0.2)
+    ax.set(xlabel="x", ylabel="Плотность ρ")
 
 
 def density_figure(runs, data, scheme, directory):
-    fig, axes = plt.subplots(4, 2, figsize=(8.6, 8.5))
-    fig.subplots_adjust(left=0.084, right=0.975, top=0.835, bottom=0.07, wspace=0.25, hspace=0.63)
-    fig.suptitle(f"{SCHEMES[scheme]} · плотность при предельном CFL · N = 400",
-                 y=0.988, fontsize=14)
-    handles = [Line2D([], [], color=INK, lw=1.2, label="Точное среднее"),
-               Line2D([], [], color=BLUE, lw=1.6, label="Предельное CFL"),
-               Line2D([], [], color=ORANGE, lw=1.5, ls="--", label="Соседнее CFL")]
-    fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.949), ncol=3, frameon=False)
-    fig.text(0.084, 0.882, "Общий предел тестов 1–4 · вся область", fontsize=10)
-    fig.text(0.58, 0.882, "Предел каждого теста · увеличение", fontsize=10)
-    for test, (left, right) in zip(LIMIT_TESTS, axes):
-        x, exact, profiles = data[test]
-        for ax, tests, bounds in [(left, LIMIT_TESTS, (0, 1)), (right, (test,), ZOOMS[scheme][test - 1])]:
+    for detail in (False, True):
+        fig, axes = plt.subplots(2, 2, figsize=(8.6, 8.5), layout="constrained")
+        title = "индивидуальные пределы, увеличение" if detail else "общий предел, вся область"
+        fig.suptitle(f"{SCHEMES[scheme]} · {title} · N = 400")
+        for test, ax in zip(LIMIT_TESTS, axes.flat):
+            x, exact, profiles = data[test]
+            bounds = ZOOMS[scheme][test - 1] if detail else (0, 1)
             mask = (x >= bounds[0]) & (x <= bounds[1])
             style_axis(ax)
-            ax.plot(x[mask], exact[mask], color=INK, lw=1.15, zorder=4)
+            ax.plot(x[mask], exact[mask], color="black", ls="--", lw=1.1, label="Точное среднее")
             ax.set_xlim(bounds)
-            ax.set_ylabel("ρ", rotation=0, labelpad=5)
-            if ax is right:
-                ax.set_facecolor("#f6f8fa")
+            tests = (test,) if detail else LIMIT_TESTS
             limit = max(allowed(runs, 400, scheme, tests), default=None)
             if limit is None:
-                ax.set_title(f"Торо {test} · ни один CFL не прошёл", loc="left", fontsize=10)
+                ax.set_title(f"Торо {test}: нет допустимого CFL")
                 continue
             neighbor = next_cfl(limit)
-            at_top = neighbor is None
-            if at_top:
-                neighbor = CFLS[-2]  # За 1,1 перебор заканчивается. Для сравнения показываем 1,0.
-            for cfl, color, line in [(limit, BLUE, "-"), (neighbor, ORANGE, "--")]:
+            if neighbor is None:
+                neighbor = CFLS[-2]  # После 1,1 нет значения в переборе.
+            for cfl, color in [(limit, BLUE), (neighbor, ORANGE)]:
                 row = runs[400, scheme, test, cfl]
                 if row["status"] == "ok":
-                    ax.plot(x[mask], profiles[scheme, cfl][mask], color=color, ls=line, lw=1.55,
-                            marker="." if ax is right else None, ms=2.8)
+                    ax.plot(x[mask], profiles[scheme, cfl][mask], color=color, lw=1.25,
+                            label=f"CFL {label(cfl)}")
                 else:
-                    ax.text(0.02, 0.06, f"CFL {label(cfl)}: остановка при t = {float(row['time']):.4g}",
+                    ax.text(0.02, 0.04, f"CFL {label(cfl)}: остановка при t={float(row['time']):.4g}",
                             transform=ax.transAxes, fontsize=8)
-            suffix = " · верх перебора" if at_top else ""
-            ax.set_title(f"Торо {test}    CFL {label(limit)} и {label(neighbor)}{suffix}",
-                         loc="left", fontsize=9.6, pad=3)
-        if test == 4:
-            left.set_xlabel("x")
-            right.set_xlabel("x")
-    fig.savefig(directory / f"density_{scheme}.png", dpi=180, facecolor="white",
-                metadata={"Software": "Matplotlib · scripts/plot_part3.py"})
-    plt.close(fig)
+            ax.set_title(f"Торо {test}")
+            if detail or test == 1:
+                ax.legend(fontsize=8)
+        suffix = "_detail" if detail else ""
+        fig.savefig(directory / f"density_{scheme}{suffix}.png", dpi=180, facecolor="white",
+                    metadata={"Software": "Matplotlib · scripts/plot_part3.py"})
+        plt.close(fig)
 
 
 def diagnostic_figure(runs, directory):
-    fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.4))
-    fig.subplots_adjust(left=0.065, right=0.986, bottom=0.17, top=0.73, wspace=0.35)
+    fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.4), layout="constrained")
     titles = ["Торо 2 · ошибка плотности", "Торо 2 · лишняя вариация", "Торо 5 · лишняя вариация"]
     for ax, title in zip(axes, titles):
         style_axis(ax)
-        ax.set_title(title, fontsize=10, loc="left")
+        ax.set_title(title, fontsize=10)
         ax.set_xlabel("CFL", fontsize=9)
         ax.set_xlim(0.28, 1.12)
         ax.set_xticks([0.3, 0.5, 0.7, 0.9, 1.1])
@@ -124,8 +104,7 @@ def diagnostic_figure(runs, directory):
             values = [float(r[quantity]) if quantity == "density_L1"
                       else 100 * float(r[quantity]) / float(r["TV_exact"]) for r in rows if r["status"] == "ok"]
             x = [float(r["cfl"]) for r in rows if r["status"] == "ok"]
-            ax.plot(x, values, color=COLORS[scheme], marker={"godunov": "o", "gk": "s", "gkr": "^"}[scheme],
-                    lw=1.55, ms=3.6, label=name)
+            ax.plot(x, values, color=COLORS[scheme], lw=1.25, label=name)
     axes[0].set_ylabel("ε", rotation=0, labelpad=8)
     axes[1].set_ylabel("% от точной TV", fontsize=8)
     axes[1].axhline(2, ls=":", lw=1, color=INK)
@@ -136,9 +115,7 @@ def diagnostic_figure(runs, directory):
     axes[2].set_yscale("log")
     axes[2].set_yticks([0.5, 2, 10, 50, 250], labels=["0,5", "2", "10", "50", "250"])
     axes[2].set_ylabel("% от точной TV · лог.", fontsize=8)
-    handles, labels = axes[2].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 0.99))
-    fig.text(0.065, 0.895, "N = 400", fontsize=9, color=INK)
+    axes[2].legend(fontsize=8)
     fig.savefig(directory / "diagnostics.png", dpi=180, facecolor="white",
                 metadata={"Software": "Matplotlib · scripts/plot_part3.py"})
     plt.close(fig)
