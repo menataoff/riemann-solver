@@ -42,8 +42,8 @@ def main():
     if len(sys.argv) > 3:
         raise SystemExit("Применение: plot_part6.py [каталог_данных] [каталог_рисунков]")
     runs = read("runs.csv")
-    if len(runs) != 37:
-        raise ValueError(f"Ожидалось 37 опытов, получено {len(runs)}")
+    if len(runs) != 41:
+        raise ValueError(f"Ожидался 41 опыт, получено {len(runs)}")
     profiles = defaultdict(list)
     traces = defaultdict(list)
     for row in read("profiles.csv"):

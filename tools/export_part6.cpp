@@ -56,9 +56,13 @@ const std::vector<Experiment> experiments{
     {"tail_3", "base", 3, "gk", 200, 0.45, 0},
     {"tail_3", "godunov", 3, "godunov", 200, 0.45, 0},
     {"tail_3", "gkr", 3, "gkr", 200, 0.45, 0},
+    {"tail_3", "lower_cfl", 3, "gk", 200, 0.3, 0},
+    {"tail_3", "refine", 3, "gk", 400, 0.45, 0},
     {"tail_4", "base", 4, "gk", 200, 0.45, 0},
     {"tail_4", "godunov", 4, "godunov", 200, 0.45, 0},
     {"tail_4", "gkr", 4, "gkr", 200, 0.45, 0},
+    {"tail_4", "lower_cfl", 4, "gk", 200, 0.3, 0},
+    {"tail_4", "refine", 4, "gk", 400, 0.45, 0},
 
     {"slow_shock", "base", 5, "gk", 200, 0.45, 0},
     {"slow_shock", "godunov", 5, "godunov", 200, 0.45, 0},
