@@ -15,6 +15,7 @@ FIG = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("docs/figures/hw15a_part6
 NAMES = {"base": "Исходный", "godunov": "Годунов", "gk": "ГК",
          "gkr": "ГКР", "lower_cfl": "Меньший CFL", "gkr_lower_cfl": "ГКР, CFL 1,0",
          "shift": "Сдвиг x₀", "refine": "Мелкая сетка", "coarse": "Грубая сетка"}
+NAMES.update({"gkr_refine": "ГКР, мелкая сетка", "higher_cfl": "Больший CFL"})
 SCHEMES = {"godunov": "Годунов", "gk": "ГК", "gkr": "ГКР"}
 SPECS = {
     "sod_star": ("Сод: след на плато", (0.72, 0.96), "p", "Давление", "star_p_span", "Размах p на плато"),
@@ -41,8 +42,8 @@ def main():
     if len(sys.argv) > 3:
         raise SystemExit("Применение: plot_part6.py [каталог_данных] [каталог_рисунков]")
     runs = read("runs.csv")
-    if len(runs) != 35:
-        raise ValueError(f"Ожидалось 35 опытов, получено {len(runs)}")
+    if len(runs) != 37:
+        raise ValueError(f"Ожидалось 37 опытов, получено {len(runs)}")
     profiles = defaultdict(list)
     traces = defaultdict(list)
     for row in read("profiles.csv"):

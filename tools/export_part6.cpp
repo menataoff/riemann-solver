@@ -45,6 +45,8 @@ const std::vector<Experiment> experiments{
     {"low_pressure", "gk", 2, "gk", 200, 0.45, 0},
     {"low_pressure", "gkr", 2, "gkr", 200, 0.45, 0},
     {"low_pressure", "refine", 2, "godunov", 800, 0.45, 0},
+    {"low_pressure", "gkr_refine", 2, "gkr", 800, 0.45, 0},
+    {"low_pressure", "higher_cfl", 2, "godunov", 200, 0.9, 0},
 
     {"fan_step", "base", 2, "godunov", 400, 1.1, 0},
     {"fan_step", "lower_cfl", 2, "godunov", 400, 1.0, 0},
