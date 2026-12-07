@@ -61,7 +61,7 @@ def plot_case(directory: Path, figure_dir: Path, number: int) -> list[dict]:
 
     fig, axes = plt.subplots(3, 2, figsize=(9.0, 7.7), gridspec_kw={"height_ratios": [1, 1, 0.84]})
     fig.subplots_adjust(left=0.082, right=0.978, bottom=0.066, top=0.834, hspace=0.64, wspace=0.27)
-    fig.suptitle(f"Торо {number}. {CASE_TITLES[number - 1]}", y=0.985, fontsize=17, weight="bold")
+    fig.suptitle(f"Торо {number}. {CASE_TITLES[number - 1]}", y=0.985, fontsize=14)
     fig.text(0.5, 0.923, f"N = 200     CFL = 0,45     t = {time:g}".replace(".", ","),
              ha="center", color="#45525e", fontsize=10)
 
@@ -82,7 +82,7 @@ def plot_case(directory: Path, figure_dir: Path, number: int) -> list[dict]:
         if k == 0:
             for front in fronts:
                 ax.axvline(front.x, lw=0.75, ls=":", color="#6f7880", zorder=0)
-        ax.set_title(title, loc="left", fontsize=10.4, weight="semibold", pad=4)
+        ax.set_title(title, loc="left", fontsize=10.4, pad=4)
         ax.yaxis.set_major_locator(MaxNLocator(nbins=4))
         if k >= 4:
             ax.xaxis.set_major_locator(MaxNLocator(nbins=5))
@@ -100,7 +100,8 @@ def plot_case(directory: Path, figure_dir: Path, number: int) -> list[dict]:
     handles, labels = axes[0, 0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.906), ncol=4,
                frameon=False, handlelength=2.8, columnspacing=2, fontsize=9.7)
-    fig.savefig(figure_dir / f"toro_{number}.png", dpi=180, facecolor="white")
+    fig.savefig(figure_dir / f"toro_{number}.png", dpi=180, facecolor="white",
+                metadata={"Software": "Matplotlib · scripts/plot_part2.py"})
     plt.close(fig)
 
     rows = []

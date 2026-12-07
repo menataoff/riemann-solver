@@ -62,13 +62,13 @@ def density_figure(runs, data, scheme, directory):
     fig, axes = plt.subplots(4, 2, figsize=(8.6, 8.5))
     fig.subplots_adjust(left=0.084, right=0.975, top=0.835, bottom=0.07, wspace=0.25, hspace=0.63)
     fig.suptitle(f"{SCHEMES[scheme]} · плотность при предельном CFL · N = 400",
-                 y=0.988, fontsize=16, weight="bold")
+                 y=0.988, fontsize=14)
     handles = [Line2D([], [], color=INK, lw=1.2, label="Точное среднее"),
                Line2D([], [], color=BLUE, lw=1.6, label="Предельное CFL"),
                Line2D([], [], color=ORANGE, lw=1.5, ls="--", label="Соседнее CFL")]
     fig.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, 0.949), ncol=3, frameon=False)
-    fig.text(0.084, 0.882, "Общий предел тестов 1–4 · вся область", weight="bold", fontsize=10)
-    fig.text(0.58, 0.882, "Предел каждого теста · увеличение", weight="bold", fontsize=10)
+    fig.text(0.084, 0.882, "Общий предел тестов 1–4 · вся область", fontsize=10)
+    fig.text(0.58, 0.882, "Предел каждого теста · увеличение", fontsize=10)
     for test, (left, right) in zip(LIMIT_TESTS, axes):
         x, exact, profiles = data[test]
         for ax, tests, bounds in [(left, LIMIT_TESTS, (0, 1)), (right, (test,), ZOOMS[scheme][test - 1])]:
@@ -101,7 +101,8 @@ def density_figure(runs, data, scheme, directory):
         if test == 4:
             left.set_xlabel("x")
             right.set_xlabel("x")
-    fig.savefig(directory / f"density_{scheme}.png", dpi=180, facecolor="white")
+    fig.savefig(directory / f"density_{scheme}.png", dpi=180, facecolor="white",
+                metadata={"Software": "Matplotlib · scripts/plot_part3.py"})
     plt.close(fig)
 
 
@@ -111,7 +112,7 @@ def diagnostic_figure(runs, directory):
     titles = ["Торо 2 · ошибка плотности", "Торо 2 · лишняя вариация", "Торо 5 · лишняя вариация"]
     for ax, title in zip(axes, titles):
         style_axis(ax)
-        ax.set_title(title, fontsize=10, weight="bold", loc="left")
+        ax.set_title(title, fontsize=10, loc="left")
         ax.set_xlabel("CFL", fontsize=9)
         ax.set_xlim(0.28, 1.12)
         ax.set_xticks([0.3, 0.5, 0.7, 0.9, 1.1])
@@ -138,7 +139,8 @@ def diagnostic_figure(runs, directory):
     handles, labels = axes[2].get_legend_handles_labels()
     fig.legend(handles, labels, loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 0.99))
     fig.text(0.065, 0.895, "N = 400", fontsize=9, color=INK)
-    fig.savefig(directory / "diagnostics.png", dpi=180, facecolor="white")
+    fig.savefig(directory / "diagnostics.png", dpi=180, facecolor="white",
+                metadata={"Software": "Matplotlib · scripts/plot_part3.py"})
     plt.close(fig)
 
 
