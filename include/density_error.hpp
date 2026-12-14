@@ -11,6 +11,8 @@ struct DensityComparison {
     double tv_excess() const { return tv_numerical - tv_exact; }
 };
 
+double density_total_variation(const Grid1D& grid);
+
 DensityComparison compare_density(const Grid1D& grid, const PrimitiveState& left,
                                   const PrimitiveState& right, double gamma,
                                   double discontinuity, double time);

@@ -1,0 +1,1650 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\setmainfont[Path=fonts/,UprightFont=DejaVuSerif.ttf,BoldFont=DejaVuSerif-Bold.ttf,ItalicFont=DejaVuSerif-Italic.ttf,BoldItalicFont=DejaVuSerif-BoldItalic.ttf]{DejaVuSerif}
+\usepackage[english,russian]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage[left=25mm,right=20mm,top=23mm,bottom=22mm,headheight=15pt]{geometry}
+\usepackage{graphicx,booktabs,longtable,array,caption,xcolor,fancyhdr,float,pdflscape}
+\usepackage[unicode,bookmarksopen=true]{hyperref}
+\definecolor{inkblue}{HTML}{23465E}
+\definecolor{midblue}{HTML}{315E77}
+\hypersetup{colorlinks=true,linkcolor=midblue,urlcolor=midblue,
+  pdftitle={Схемы Годунова, Колгана и Родионова},pdfauthor={Группа 04},
+  pdfsubject={Отчёт по домашнему заданию к параграфу 15а}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\color{inkblue}Разностные схемы \quad / \quad §15а}
+\fancyhead[R]{\footnotesize\color{inkblue}Группа 04}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.35pt}
+\renewcommand{\footrulewidth}{0pt}
+\setlength{\parindent}{1.2em}
+\setlength{\parskip}{0.25em}
+\setlength{\emergencystretch}{3em}
+\setlength{\LTleft}{0pt}
+\setlength{\LTright}{0pt}
+\captionsetup{font=small,labelfont=bf,justification=raggedright,singlelinecheck=false}
+\begin{document}
+
+
+\thispagestyle{empty}
+\begin{center}
+\vspace*{0.6cm}
+{\small\bfseries\color{inkblue} РАЗНОСТНЫЕ СХЕМЫ   /   СЕМЕСТР 1   /   ГРУППА 04}\par
+\vspace{1.15cm}
+{\LARGE\bfseries\color{inkblue} Схемы Годунова, Колгана и Родионова\par}
+\vspace{0.45cm}
+{\large Отчёт по домашнему заданию к §15а\par}
+\vspace{0.7cm}
+{\color{midblue}\rule{0.54\textwidth}{0.8pt}}\par
+\vspace{0.35cm}
+\begin{minipage}{0.88\textwidth}\centering Исследование числа Куранта, точности и вычислительных затрат трёх схем для одномерных уравнений Эйлера.\end{minipage}
+\end{center}
+\vspace{0.45cm}
+
+В работе сравниваются три способа расчёта течения газа: метод Годунова, схема Годунова–Колгана (ГК) и схема Годунова–Колгана–Родионова (ГКР). Для них используется общий точный решатель задачи Римана. Начальные данные и критерии оценки взяты из задания [1], а программный комплекс на C++ реализует алгоритмы лекций [2, 3].
+
+
+По принятому в задании критерию общие допустимые значения CFL для тестов Торо 1–4 составили 1,0 у Годунова и ГКР и 0,4 у ГК. На гладкой волне при CFL = 0,5 наблюдаемый порядок на последней паре сеток равен соответственно 0,99, 1,00 и 1,94. На разрывных решениях при CFL = 0,45 схема ГК дала меньшую ошибку плотности, чем ГКР, в 20 из 25 сравнений. Далее поясняется, как получены эти результаты и какие выводы из них следуют.
+
+
+\pdfbookmark[1]{Содержание}{section-1}
+
+\section*{\color{inkblue}Содержание}
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.380000\linewidth-2.2800pt\relax}>{\raggedright\arraybackslash}p{\dimexpr0.620000\linewidth-3.7200pt\relax}@{}}
+\toprule
+\textbf{Раздел} & \textbf{Что в нём проверяется} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Раздел} & \textbf{Что в нём проверяется} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+\hyperlink{impl}{1. Реализация} & Общий консервативный шаг, minmod, предиктор, критерии ошибки. \\
+\hyperlink{toro}{2. Тесты Торо} & Пять профилей по четырём величинам и ширина фронтов. \\
+\hyperlink{cfl}{3. Число Куранта} & 468 расчётов, порог по TV\textsuperscript{+}, зависимость от сетки. \\
+\hyperlink{order}{4. Порядок} & Разрывы и периодическая энтропийная волна. \\
+\hyperlink{cost}{5. Затраты} & Операции на шаг, замеры, время до нужной точности. \\
+\hyperlink{artifacts}{6. Артефакты} & Восемь эффектов, контрольные изменения, цена ослабления. \\
+\hyperlink{conclusions}{7. Выводы} & Проверка У1–У5, вклад участников и источники. \\
+\hyperlink{app-cfl}{Приложения} & Матрицы CFL, ошибки и порядки, протокол точного старта. \\
+\end{longtable}
+\endgroup
+
+{\small Расчётная версия \href{\detokenize{https://github.com/menataoff/riemann-solver/commit/4dbcdd455f4e7943494d7ba831afba7538e8c169}}{4dbcdd4}. Сборка Release, GCC 15.2, Windows. Воспроизведены серии частей 2–6. Три проверки CTest прошли.\par}
+
+\clearpage
+
+\hypertarget{impl}{}
+
+\pdfbookmark[1]{1. Реализация схем}{section-2}
+
+\section*{\color{inkblue}1. Реализация схем}
+
+\subsection*{\color{inkblue}1.1. Сетка, шаг и общий поток}
+
+Для описания газа используются плотность \ensuremath{\rho}, скорость u и давление p. Удельная внутренняя энергия равна e = p/[(\ensuremath{\gamma} − 1)\ensuremath{\rho}], а полная удельная энергия E = e + u\textsuperscript{2}/2. Состояние можно записать через примитивные переменные W = (\ensuremath{\rho}, u, p) или консервативные Q = (\ensuremath{\rho}, \ensuremath{\rho}u, \ensuremath{\rho}E). В ячейках сетки хранятся средние Q. Во всех опытах \ensuremath{\gamma} = 1,4, отрезок [0, 1] разделён на N равных ячеек ширины \ensuremath{\Delta}x = 1/N. Если начальный разрыв находится внутри ячейки, её среднее Q рассчитывается с учётом длины частей по обе стороны разрыва.
+
+
+\[\mathbf{F}(W)=(\rho u,\;\rho u^2+p,\;u(\rho E+p)).\]
+
+\[Q_i^{n+1}=Q_i^n-\frac{\Delta t}{\Delta x}\bigl(F_{i+1/2}-F_{i-1/2}\bigr).\]
+
+На каждой грани решается задача Римана для состояний соседних ячеек. Точный решатель находит давление p* и скорость u* между волнами и определяет состояние на неподвижной грани, то есть на луче S = 0. По нему вычисляется поток F(W) по формуле (15.23), а затем значения в ячейках обновляются по формуле (15.4). На общей грани поток один: для одной ячейки он выходящий, для соседней — входящий. Поэтому внутренние потоки при суммировании сокращаются. \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/src/finite_volume.cpp#L123-L135}}{src/\allowbreak{}finite\_\allowbreak{}volume.cpp:123}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/src/face_flux.cpp#L3-L14}}{src/\allowbreak{}face\_\allowbreak{}flux.cpp:3}.
+
+
+\[\Delta t=\min\!\left\{\frac{\mathrm{CFL}\,\Delta x}{\max_i(|u_i|+a_i)},\;t_{\mathrm{out}}-t\right\},\qquad a_i=\sqrt{\frac{\gamma p_i}{\rho_i}}.\]
+
+Скорость звука обозначена через a, а параметр CFL задаёт запас при выборе шага по времени по формуле (15.24). На последнем шаге \ensuremath{\Delta}t сокращается, чтобы расчёт закончился точно в момент t\textsubscript{out}. Для свободного выхода две фиктивные ячейки с каждой стороны получают состояние ближайшей физической ячейки. В гладком периодическом тесте фиктивные значения копируются с противоположного конца области. \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/src/finite_volume.cpp#L85-L113}}{src/\allowbreak{}finite\_\allowbreak{}volume.cpp:85}.
+
+
+\subsection*{\color{inkblue}1.2–1.4. Выбор состояний на грани}
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.330000\linewidth-1.9800pt\relax}>{\raggedright\arraybackslash}p{\dimexpr0.670000\linewidth-4.0200pt\relax}@{}}
+\toprule
+\textbf{Метод} & \textbf{Откуда берутся входные W для точного решателя} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Метод} & \textbf{Откуда берутся входные W для точного решателя} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Годунов & Состояние внутри ячейки считается постоянным. Для грани i + \ensuremath{\tfrac{1}{2}} берутся состояния W\textsubscript{i} и W\textsubscript{i+1} по формуле (15.6). \\
+Годунов–Колган & Состояние W восстанавливается внутри ячейки линейной функцией. На правом краю берётся W\textsubscript{i} + \ensuremath{\Delta}W\textsubscript{i}/2, на левом — W\textsubscript{i} − \ensuremath{\Delta}W\textsubscript{i}/2 по формуле (15а.2). \\
+Годунов–Колган–Родионов & Сначала вычисляются те же приращения \ensuremath{\Delta}W, что и у ГК. По физическим потокам на краях ячейки строится предиктор Q\textsubscript{пр} на полный шаг (15а.15). Затем находится состояние W в середине шага по (15а.16) и с прежними \ensuremath{\Delta}W определяются значения на гранях по (15а.17). \\
+\end{longtable}
+\endgroup
+
+Приращение для каждой компоненты \ensuremath{\rho}, u и p находится с ограничителем minmod (15а.4). Если разности с левым и правым соседом имеют одинаковый знак, выбирается меньшая по модулю. При разных знаках или нулевой разности приращение обнуляется. Это ограничивает возникновение новых экстремумов при восстановлении значений. Интерфейс \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/include/grid_scheme.hpp#L10-L28}}{GridScheme::reconstruct} возвращает два состояния одной ячейки. Реализации и фабрика находятся в \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/src/grid_scheme.cpp#L10-L100}}{src/\allowbreak{}grid\_\allowbreak{}scheme.cpp:10}.
+
+
+\subsection*{\color{inkblue}1.5–1.7. Контроль состояния и метрики}
+
+После реконструкции программа проверяет плотность и давление на каждой стороне грани. Если конечное значение \ensuremath{\rho} или p оказалось неположительным, для этой стороны используется исходное состояние W соответствующей ячейки, а счётчик замен увеличивается. Нечисловое значение, недопустимое среднее в ячейке или состояние предиктора приводит к остановке. При этом сохраняется последний полностью проверенный слой, а сообщение указывает номер шага, время, этап и индекс. \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/src/grid_scheme.cpp#L37-L51}}{src/\allowbreak{}grid\_\allowbreak{}scheme.cpp:37}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/src/finite_volume.cpp#L130-L148}}{src/\allowbreak{}finite\_\allowbreak{}volume.cpp:130}.
+
+
+\[\varepsilon_N=\frac{1}{N}\sum_{i=1}^{N}|\rho_i-\rho_{\text{эт},i}|,\qquad \rho_{\text{эт},i}=\frac{1}{\Delta x}\int_{\text{ячейка }i}\rho_{\text{точн}}(x,t_{\mathrm{out}})\,dx.\]
+
+Для вычисления ошибки численная средняя плотность сравнивается с точной средней по той же ячейке. Точное решение определяется на лучах S = (x − x\textsubscript{0})/t. Если через ячейку проходит волна, интервал интегрирования делится по положению удара, контакта или края веера. На каждом полученном участке используются 16 средних точек. В ячейке, пересечённой разрывом, значение в центре может отличаться от среднего на O(1). Такая подмена дала бы вклад O(\ensuremath{\Delta}x) в общую ошибку и могла бы исказить оценку порядка при сгущении сетки.
+
+
+\[\operatorname{TV}(\rho)=\sum_{i=2}^{N}|\rho_i-\rho_{i-1}|,\qquad \operatorname{TV}^{+}=\operatorname{TV}(\rho_{\text{числ}})-\operatorname{TV}(\rho_{\text{эт}}).\]
+
+Полная вариация TV суммирует перепады плотности между соседними ячейками. Показатель TV\textsuperscript{+} — разность численной и точной вариаций — сохраняет знак. Например, при сглаживании он может стать отрицательным. Эта мера помогает обнаруживать колебания, а ошибку формы решения дополнительно оценивают по \ensuremath{\varepsilon} и профилю. Точные средние и обе метрики вычисляются в \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/src/density_error.cpp#L25-L79}}{src/\allowbreak{}density\_\allowbreak{}error.cpp:25}.
+
+
+\subsection*{\color{inkblue}Проверки реализации}
+
+После сборки прошли проверки toro\_tests, grid\_tests и запуск задачи Сода из YAML (grid\_yaml). Среди проверок есть постоянное состояние, разрыв внутри начальной ячейки, периодический контакт, работа предиктора, остановка и сохранение последнего корректного слоя. Отдельный тест проверяет случай одной замены на грани. Во всех выполненных сериях частей 2–6 таких замен не понадобилось. \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/tests/grid_tests.cpp#L145-L174}}{tests/\allowbreak{}grid\_\allowbreak{}tests.cpp:145}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/CMakeLists.txt#L46-L58}}{CMakeLists.txt:46}.
+
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\ifdim\dimexpr\pagegoal-\pagetotal\relax<160pt\newpage\fi
+\par\medskip\noindent\textbf{Сод, N = 200, CFL = 0,45, t = 0,25}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.290000\linewidth-6.9600pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.160000\linewidth-3.8400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.210000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.190000\linewidth-4.5600pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.150000\linewidth-3.6000pt\relax}@{}}
+\toprule
+\textbf{Метод} & \textbf{Шаги} & \textbf{\ensuremath{\varepsilon}\textsubscript{200}} & \textbf{TV\textsuperscript{+}} & \textbf{Замены} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Метод} & \textbf{Шаги} & \textbf{\ensuremath{\varepsilon}\textsubscript{200}} & \textbf{TV\textsuperscript{+}} & \textbf{Замены} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Годунов & 241 & 0,0113318 & 0,00291865 & 0 \\
+ГК & 243 & 0,00204265 & 0,0109317 & 0 \\
+ГКР & 242 & 0,00324708 & 0,00326037 & 0 \\
+\end{longtable}
+\endgroup
+
+{\small В точном решении задачи Сода давление между волнами p* \ensuremath{\approx} 0,30313, а скорость u* \ensuremath{\approx} 0,92745. Это решение служит эталоном при сравнении с сеточными профилями.\par}
+
+\hypertarget{toro}{}
+
+\pdfbookmark[1]{2. Профили пяти тестов Торо}{section-3}
+
+\section*{\color{inkblue}2. Профили пяти тестов Торо}
+
+Для каждого из пяти тестов Торо мы рассчитали три схемы на сетке из N = 200 ячеек при CFL = 0,45. Начальный разрыв расположен в точке x\textsubscript{0} = 0,5, а состояния газа и моменты вывода перечислены в таблице 1 [1, 4]. На рисунках сравниваются плотность \ensuremath{\rho}, скорость u, давление p и удельная внутренняя энергия e. Пунктиром показано точное решение задачи Римана.
+
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 1. Начальные состояния}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.120000\linewidth-2.1600pt\relax}>{\raggedright\arraybackslash}p{\dimexpr0.360000\linewidth-6.4800pt\relax}>{\raggedright\arraybackslash}p{\dimexpr0.360000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.160000\linewidth-2.8800pt\relax}@{}}
+\toprule
+\textbf{Тест} & \textbf{W\textsubscript{L} = (\ensuremath{\rho} / u / p)} & \textbf{W\textsubscript{R} = (\ensuremath{\rho} / u / p)} & \textbf{t\textsubscript{out}} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Тест} & \textbf{W\textsubscript{L} = (\ensuremath{\rho} / u / p)} & \textbf{W\textsubscript{R} = (\ensuremath{\rho} / u / p)} & \textbf{t\textsubscript{out}} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+1 & (1 / 0 / 1) & (0,125 / 0 / 0,1) & 0,25 \\
+2 & (1 / −2 / 0,4) & (1 / 2 / 0,4) & 0,15 \\
+3 & (1 / 0 / 1000) & (1 / 0 / 0,01) & 0,012 \\
+4 & (1 / 0 / 0,01) & (1 / 0 / 100) & 0,035 \\
+5 & (5,99924 / 19,5975 / 460,894) & (5,99242 / −6,19633 / 46,095) & 0,035 \\
+\end{longtable}
+\endgroup
+
+Чтобы оценить размытие скачка, мы определяли на численном профиле положения, соответствующие 10\% и 90\% его точной высоты. Расстояние между ними делилось на \ensuremath{\Delta}x и выражалось в числе ячеек. Для контакта измерялась плотность, для ударной волны — давление. Пересечения искались в окрестности соответствующего фронта и уточнялись интерполяцией между центрами ячеек. Обозначение «н/о» означает, что в выбранном интервале профиль не достиг одного из нужных уровней.
+
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 2. Толщина перехода в ячейках}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.120000\linewidth-3.6000pt\relax}>{\raggedright\arraybackslash}p{\dimexpr0.230000\linewidth-6.9000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.160000\linewidth-4.8000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.160000\linewidth-4.8000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.160000\linewidth-4.8000pt\relax}@{}}
+\toprule
+\textbf{Тест} & \textbf{Фронт} & \textbf{Точное x} & \textbf{Годунов} & \textbf{ГК} & \textbf{ГКР} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Тест} & \textbf{Фронт} & \textbf{Точное x} & \textbf{Годунов} & \textbf{ГК} & \textbf{ГКР} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+1 & контакт & 0,7319 & 16,7 & 5,0 & 7,2 \\
+1 & правый удар & 0,9380 & 4,8 & 1,8 & 2,4 \\
+3 & контакт & 0,7352 & н/о & 6,2 & 7,9 \\
+3 & правый удар & 0,7822 & 4,4 & 2,3 & 2,5 \\
+4 & левый удар & 0,2397 & 4,5 & 2,0 & 2,4 \\
+4 & контакт & 0,2831 & н/о & 6,2 & 7,7 \\
+5 & левый удар & 0,5276 & 1,0 & 1,5 & 1,3 \\
+5 & контакт & 0,8041 & 18,3 & 6,7 & 8,4 \\
+5 & правый удар & 0,9288 & 3,3 & 2,1 & 2,2 \\
+\end{longtable}
+\endgroup
+
+{\small В тесте Торо 2 по обе стороны контактной характеристики плотность одинакова. Поэтому в таблице для него отсутствуют ширины контактного скачка и ударных волн. Результаты измерения и алгоритм доступны в \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part2/wave_widths.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part2/\allowbreak{}wave\_\allowbreak{}widths.csv}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/scripts/part2_waves.py#L55-L80}}{scripts/\allowbreak{}part2\_\allowbreak{}waves.py:55}.\par}
+
+\subsection*{\color{inkblue}Торо 1. Задача Сода}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{figures/01.png}
+\caption*{Рисунок 1. Профили \ensuremath{\rho}, u, p и e к t = 0,25. Сплошные линии соответствуют численным схемам, пунктир — точному решению.}
+\end{figure}
+
+Контактный разрыв находится около x \ensuremath{\approx} 0,732. Его переход занимает приблизительно 16,7 ячейки у Годунова, 5,0 у ГК и 7,2 у ГКР. Для правого удара наиболее узкий переход в этом опыте также получен у ГК. Между контактом и ударом заметны небольшие отклонения давления и скорости, которые отдельно рассматриваются в п. 6.1.
+
+
+{\small \ensuremath{\varepsilon}\textsubscript{200} по плотности: Годунов 0,011332, ГК 0,0020426, ГКР 0,0032471.\par}
+
+\subsection*{\color{inkblue}Торо 2. Два разрежения}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{figures/02.png}
+\caption*{Рисунок 2. Профили \ensuremath{\rho}, u, p и e к t = 0,15. Сплошные линии соответствуют численным схемам, пунктир — точному решению.}
+\end{figure}
+
+Между двумя веерами разрежения давление мало: p* \ensuremath{\approx} 0,001894. При точном значении внутренней энергии в центре e\textsubscript{эт} = 0,21667 численные схемы дают около 0,894, 0,683 и 0,742 для Годунова, ГК и ГКР соответственно. При малой плотности даже сравнительно небольшие ошибки p и \ensuremath{\rho} заметно влияют на их отношение, а значит и на e. У ГК также наблюдаются небольшие колебания скорости. Причина и контроль точным стартом приведены в п. 6.2.
+
+
+{\small \ensuremath{\varepsilon}\textsubscript{200} по плотности: Годунов 0,022472, ГК 0,013599, ГКР 0,0079767.\par}
+
+\subsection*{\color{inkblue}Торо 3. Сильный правый удар}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{figures/03.png}
+\caption*{Рисунок 3. Профили \ensuremath{\rho}, u, p и e к t = 0,012. Сплошные линии соответствуют численным схемам, пунктир — точному решению.}
+\end{figure}
+
+Контакт при x \ensuremath{\approx} 0,7352 и удар при x \ensuremath{\approx} 0,7822 расположены близко друг к другу. В расчёте Годунова плотность не достигает обоих уровней контактного перехода в выбранной окрестности. Для ГК и ГКР его ширина составляет 6,2 и 7,9 ячейки. За хвостом левого веера наблюдаются отклонения скорости и давления (п. 6.4).
+
+
+{\small \ensuremath{\varepsilon}\textsubscript{200} по плотности: Годунов 0,17244, ГК 0,074278, ГКР 0,090893.\par}
+
+\subsection*{\color{inkblue}Торо 4. Сильный левый удар}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{figures/04.png}
+\caption*{Рисунок 4. Профили \ensuremath{\rho}, u, p и e к t = 0,035. Сплошные линии соответствуют численным схемам, пунктир — точному решению.}
+\end{figure}
+
+Левый удар находится около x = 0,2397, контакт — около x = 0,2831. В расчёте Годунова область у контакта недостаточно отделена от удара, чтобы измерить ширину перехода по уровням 10–90\%. Схема ГК даёт более узкие переходы, чем ГКР. Перед хвостом правого веера остаётся колебательный след (п. 6.5).
+
+
+{\small \ensuremath{\varepsilon}\textsubscript{200} по плотности: Годунов 0,16287, ГК 0,069132, ГКР 0,084569.\par}
+
+\subsection*{\color{inkblue}Торо 5. Два удара и медленный левый фронт}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{figures/05.png}
+\caption*{Рисунок 5. Профили \ensuremath{\rho}, u, p и e к t = 0,035. Сплошные линии соответствуют численным схемам, пунктир — точному решению.}
+\end{figure}
+
+Положение медленного левого удара определяется достаточно чётко, однако за фронтом остаются колебания. В интервале 0,5375–0,6975 размах давления p составляет 5,31 у Годунова, 30,45 у ГК и 17,16 у ГКР. При этом контакт у Годунова размыт сильнее. Поэтому качество решения оценивается и по амплитуде колебаний, и по ошибке всего профиля (п. 6.6).
+
+
+{\small \ensuremath{\varepsilon}\textsubscript{200} по плотности: Годунов 0,61857, ГК 0,2342, ГКР 0,28245.\par}
+
+\clearpage
+
+\hypertarget{cfl}{}
+
+\pdfbookmark[1]{3. Допустимое число Куранта}{section-4}
+
+\section*{\color{inkblue}3. Допустимое число Куранта}
+
+Чтобы изучить влияние CFL, для N = 400 мы рассчитали пять тестов, три схемы и двенадцать значений параметра — всего 180 сочетаний. Тесты 1–4 дополнительно повторены на сетках N = 200 и 800. Из 468 расчётов 443 достигли заданного времени, а 25 остановились раньше из-за недопустимого состояния. Результаты основной сетки приведены в \hyperlink{app-cfl}{приложении А}.
+
+
+\[\mathrm{CFL}\in\{0{,}3;\;0{,}4;\;0{,}5;\;0{,}55;\;0{,}6;\;0{,}65;\;0{,}7;\;0{,}75;\;0{,}8;\;0{,}9;\;1{,}0;\;1{,}1\}.\]
+
+Для каждого теста расчёт считался допустимым, если он завершился и выполнил условие TV\textsuperscript{+} \ensuremath{\leq} 0,02 TV(\ensuremath{\rho}\textsubscript{эт}). Величина CFL\textsubscript{max} — наибольшее допустимое значение из приведённого набора. Общий предел требует выполнения условия одновременно на тестах 1–4. Проверка всех значений продолжалась даже после остановки одного из расчётов.
+
+
+\begingroup
+\hbadness=10000
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 3. Проверенные максимумы CFL}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.240000\linewidth-8.6400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-3.6000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.130000\linewidth-4.6800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.130000\linewidth-4.6800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.130000\linewidth-4.6800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.130000\linewidth-4.6800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}@{}}
+\toprule
+\textbf{Метод} & \textbf{N} & \textbf{Торо 1} & \textbf{Торо 2} & \textbf{Торо 3} & \textbf{Торо 4} & \textbf{Общий} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Метод} & \textbf{N} & \textbf{Торо 1} & \textbf{Торо 2} & \textbf{Торо 3} & \textbf{Торо 4} & \textbf{Общий} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Годунов & 200 & 1,0 & 1,1 & 1,1 & 1,1 & \textbf{1,0} \\
+Годунов & 400 & 1,0 & 1,1 & 1,1 & 1,1 & \textbf{1,0} \\
+Годунов & 800 & 1,0 & 1,1 & 1,0 & 1,1 & \textbf{1,0} \\
+ГК & 200 & 0,4 & 0,8 & 0,6 & 0,65 & \textbf{0,4} \\
+ГК & 400 & 0,4 & 0,75 & 0,55 & 0,55 & \textbf{0,4} \\
+ГК & 800 & 0,4 & 0,7 & 0,5 & 0,5 & \textbf{0,4} \\
+ГКР & 200 & 1,0 & 1,1 & 1,1 & 1,1 & \textbf{1,0} \\
+ГКР & 400 & 1,0 & 1,1 & 1,0 & 1,0 & \textbf{1,0} \\
+ГКР & 800 & 1,0 & 1,1 & 1,0 & 1,0 & \textbf{1,0} \\
+\end{longtable}
+\endgroup
+
+\subsection*{\color{inkblue}У2 и влияние сетки}
+
+Для ГК общий максимум оказался равен 0,4 на всех трёх сетках. Например, в задаче Сода при N = 400 отношение TV\textsuperscript{+} к точной вариации увеличивается с 0,86\% при CFL = 0,4 до 5,01\% при CFL = 0,5. Последнее значение превышает заданный порог 2\%. В лекции условие C \ensuremath{\leq} 2/3 относится к монотонности скалярного переноса. В нашей задаче решается система Эйлера с характеристическими скоростями u − a, u и u + a, а ограничитель применяется отдельно к компонентам W [2].
+
+
+При уменьшении размера ячейки временной шаг также уменьшается, поэтому до одного и того же физического времени нужно выполнить больше шагов. Это даёт растущим возмущениям больше возможностей проявиться. В задаче Сода при CFL = 1,0 схема ГК достигает t = 0,25 на сетке N = 200. На сетках N = 400 и 800 она останавливается при t \ensuremath{\approx} 0,1241 и 0,0620 соответственно, в обоих случаях после 151 принятого шага. В тесте Торо 3 при CFL = 0,9 и N = 800 расчёт останавливается около t = 0,00960 при заданном t = 0,012.
+
+
+{\small Перебор, таблицы и формула фильтра \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/tools/export_part3.cpp#L87-L105}}{tools/\allowbreak{}export\_\allowbreak{}part3.cpp:87}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part3/limits.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part3/\allowbreak{}limits.csv} и \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/scripts/part3_tables.py#L34-L50}}{scripts/\allowbreak{}part3\_\allowbreak{}tables.py:34}.\par}
+
+\subsection*{\color{inkblue}Годунов и ГКР при CFL = 1,1}
+
+Для Годунова и ГКР общий максимум по принятому критерию равен 1,0 на всех трёх сетках, что согласуется с У4 в пределах проведённого перебора. При CFL = 1,1 расчёты на N = 400 доходят до заданного времени, однако в задаче Сода TV\textsuperscript{+} превышает допустимый порог для обеих схем. Если для отдельного теста указан максимум 1,1, это означает, что он прошёл все значения из рассмотренного набора.
+
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 4. Сравнение при N = 400 и CFL = 1,1}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.130000\linewidth-3.1200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.220000\linewidth-5.2800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.230000\linewidth-5.5200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.190000\linewidth-4.5600pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.230000\linewidth-5.5200pt\relax}@{}}
+\toprule
+\textbf{Тест} & \textbf{\ensuremath{\varepsilon} Годунова} & \textbf{TV\textsuperscript{+} Годунова} & \textbf{\ensuremath{\varepsilon} ГКР} & \textbf{TV\textsuperscript{+} ГКР} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Тест} & \textbf{\ensuremath{\varepsilon} Годунова} & \textbf{TV\textsuperscript{+} Годунова} & \textbf{\ensuremath{\varepsilon} ГКР} & \textbf{TV\textsuperscript{+} ГКР} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+1 & 0,00563898 & +0,066639 & 0,00191823 & +0,18058 \\
+2 & 0,0276064 & +0,020473 & 0,0267534 & +0,019627 \\
+3 & 0,0959547 & −0,26698 & 0,045179 & +0,67142 \\
+4 & 0,0912754 & −0,33413 & 0,042129 & +0,60308 \\
+5 & 0,341133 & +1,9186 & 0,148783 & +5,0508 \\
+\end{longtable}
+\endgroup
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/06.png}
+\caption*{Рисунок 6. Торо 2: ступенька на склоне веера и расхождение оценок по \ensuremath{\varepsilon} и TV\textsuperscript{+}. Пунктир отмечает точное состояние или порог.}
+\end{figure}
+
+В тесте Торо 2 при увеличении CFL с 1,0 до 1,1 ошибка \ensuremath{\varepsilon} возрастает у Годунова с 0,0049945 до 0,027606, а у ГКР — с 0,0037079 до 0,026753. При этом TV\textsuperscript{+} меняется мало. Причина видна на профиле: ступенька искажает форму монотонного участка, но почти сохраняет общий перепад плотности. Поэтому для оценки качества здесь нужны одновременно TV\textsuperscript{+}, \ensuremath{\varepsilon} и сам профиль.
+
+
+\subsection*{\color{inkblue}Почему Торо 5 оценивается отдельно}
+
+В тесте Торо 5 за медленной левой ударной волной остаётся колебательный след даже при умеренном CFL. Из-за больших физических скачков относительная TV\textsuperscript{+} может недостаточно ярко его показать. Например, при N = 400 и CFL = 0,4 для ГК получены \ensuremath{\varepsilon} \ensuremath{\approx} 0,13718, TV\textsuperscript{+} \ensuremath{\approx} 1,764. Для Торо 5 исследуются профиль, \ensuremath{\varepsilon}, давление в фиксированном окне и результат смены схемы (п. 6.6).
+
+
+\subsection*{\color{inkblue}Плотность при предельном CFL. Годунов}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{figures/07.png}
+\caption*{Рисунок 7. N = 400. Увеличения профилей при CFL\textsubscript{max} отдельного теста и следующем значении из списка. Если максимум равен 1,1, показан последний доступный вариант.}
+\end{figure}
+
+{\small Полный профиль и численные данные \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/docs/figures/hw15a_part3/density_godunov.png}}{docs/\allowbreak{}figures/\allowbreak{}hw15a\_\allowbreak{}part3/\allowbreak{}density\_\allowbreak{}godunov.png}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part3/runs.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part3/\allowbreak{}runs.csv}.\par}
+
+\subsection*{\color{inkblue}Плотность при предельном CFL. ГК}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{figures/08.png}
+\caption*{Рисунок 8. N = 400. Увеличения профилей при CFL\textsubscript{max} отдельного теста и следующем значении из списка. Если максимум равен 1,1, показан последний доступный вариант.}
+\end{figure}
+
+{\small Полный профиль и численные данные \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/docs/figures/hw15a_part3/density_gk.png}}{docs/\allowbreak{}figures/\allowbreak{}hw15a\_\allowbreak{}part3/\allowbreak{}density\_\allowbreak{}gk.png}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part3/runs.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part3/\allowbreak{}runs.csv}.\par}
+
+\subsection*{\color{inkblue}Плотность при предельном CFL. ГКР}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.64\textheight,keepaspectratio]{figures/09.png}
+\caption*{Рисунок 9. N = 400. Увеличения профилей при CFL\textsubscript{max} отдельного теста и следующем значении из списка. Если максимум равен 1,1, показан последний доступный вариант.}
+\end{figure}
+
+{\small Полный профиль и численные данные \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/docs/figures/hw15a_part3/density_gkr.png}}{docs/\allowbreak{}figures/\allowbreak{}hw15a\_\allowbreak{}part3/\allowbreak{}density\_\allowbreak{}gkr.png}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part3/runs.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part3/\allowbreak{}runs.csv}.\par}
+
+\clearpage
+
+\hypertarget{order}{}
+
+\pdfbookmark[1]{4. Порядок точности}{section-5}
+
+\section*{\color{inkblue}4. Порядок точности}
+
+\subsection*{\color{inkblue}4.1. Тесты с разрывами}
+
+Для оценки сходимости расчёты проведены на сетках N = 100, 200, 400, 800 и 1600. Для Годунова и ГКР использованы CFL = 0,45 и 0,9, для ГК — CFL = 0,3 и 0,45. Всего выполнено 150 расчётов. Наблюдаемый порядок определяется по ошибкам на двух соседних сетках: p\textsubscript{N} = log\textsubscript{2}(\ensuremath{\varepsilon}\textsubscript{N}/\ensuremath{\varepsilon}\textsubscript{2N}). Результаты для всех тестов приведены в таблицах Б1–Б5.
+
+
+Общая ошибка складывается из вкладов гладких участков и окрестностей разрывов. Вблизи скачка численный переход имеет конечную ширину w. Если его высота имеет порядок единицы, вклад в норму L\textsubscript{1} пропорционален w. Для модели изолированного контакта с ведущим членом h\textsuperscript{q}\ensuremath{\partial}\textsubscript{x}\textsuperscript{q+1} при фиксированном времени получается оценка w \ensuremath{\sim} h\textsuperscript{q/(q+1)}. Она даёт ориентиры O(h\textsuperscript{1/2}) для диффузионного размытия схемы первого порядка и O(h\textsuperscript{2/3}) для второго. В реальной задаче результат также зависит от ограничителя и взаимодействия волн.
+
+
+Чтобы оценить вклад отдельных волн, в задаче Сода выделены окрестности |x − x\textsubscript{фронта}| \ensuremath{\leq} 0,04 вокруг точного контакта и удара. Для ГКР при CFL = 0,45 и N = 1600 ошибка вблизи контакта равна 0,0004638, то есть около 67\% общей \ensuremath{\varepsilon}. У Годунова вклад контакта убывает медленнее вклада ударной волны. Эти области существенно влияют на общий порядок, поэтому на разрывных профилях сходимость второго порядка в \ensuremath{\varepsilon} не наблюдается.
+
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 5. Вклад областей Сода при CFL = 0,45}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.240000\linewidth-5.7600pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-2.4000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.220000\linewidth-5.2800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.190000\linewidth-4.5600pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.250000\linewidth-6.0000pt\relax}@{}}
+\toprule
+\textbf{Метод} & \textbf{N} & \textbf{Контакт} & \textbf{Удар} & \textbf{Остальная область} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Метод} & \textbf{N} & \textbf{Контакт} & \textbf{Удар} & \textbf{Остальная область} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Годунов & 200 & 0,0032773 & 0,00082312 & 0,0072314 \\
+Годунов & 1600 & 0,0014528 & 0,00012158 & 0,0014564 \\
+ГК & 200 & 0,00095305 & 0,00016415 & 0,00092545 \\
+ГК & 1600 & 0,00022461 & 3,7517×10\textsuperscript{−5} & 0,00046119 \\
+ГКР & 200 & 0,0014695 & 0,0002761 & 0,0015014 \\
+ГКР & 1600 & 0,00046381 & 4,6835×10\textsuperscript{−5} & 0,00018082 \\
+\end{longtable}
+\endgroup
+
+{\small Положение волн и интервалы суммирования заданы в \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/tools/export_part4.cpp#L49-L62}}{tools/\allowbreak{}export\_\allowbreak{}part4.cpp:49}. Данные \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part4/sod_regions.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part4/\allowbreak{}sod\_\allowbreak{}regions.csv}.\par}
+
+\subsection*{\color{inkblue}Сходимость на тестах Торо}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/10.png}
+\caption*{Рисунок 10. Торо 1. Слева общий CFL = 0,45; справа CFL = 0,9 для Годунова и ГКР, 0,3 для ГК. Пунктирные прямые имеют наклоны −1 и −2.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/11.png}
+\caption*{Рисунок 11. Торо 2. Слева общий CFL = 0,45; справа CFL = 0,9 для Годунова и ГКР, 0,3 для ГК. Пунктирные прямые имеют наклоны −1 и −2.}
+\end{figure}
+
+\subsection*{\color{inkblue}Сходимость на тестах Торо}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/12.png}
+\caption*{Рисунок 12. Торо 3. Слева общий CFL = 0,45; справа CFL = 0,9 для Годунова и ГКР, 0,3 для ГК. Пунктирные прямые имеют наклоны −1 и −2.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/13.png}
+\caption*{Рисунок 13. Торо 4. Слева общий CFL = 0,45; справа CFL = 0,9 для Годунова и ГКР, 0,3 для ГК. Пунктирные прямые имеют наклоны −1 и −2.}
+\end{figure}
+
+\subsection*{\color{inkblue}Сходимость на тестах Торо}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/14.png}
+\caption*{Рисунок 14. Торо 5. Слева общий CFL = 0,45; справа CFL = 0,9 для Годунова и ГКР, 0,3 для ГК. Пунктирные прямые имеют наклоны −1 и −2.}
+\end{figure}
+
+Колебания и локальные ошибки за медленным ударом в тесте 5 дают дополнительный вклад. У более резкого профиля \ensuremath{\varepsilon} может снижаться за счёт узкого контакта при сохраняющихся колебаниях давления. Сравнение при одинаковом CFL приведено в таблице 7в.
+
+
+\subsection*{\color{inkblue}4.2. Гладкая энтропийная волна}
+
+\ensuremath{\rho}(x,0) = 1 + 0,2 sin(2\ensuremath{\pi}x), u = p = 1. Условия периодические, t\textsubscript{out} = 1. Волна движется со скоростью 1, поэтому точные средние после оборота совпадают с начальными. Начальное среднее \ensuremath{\rho}\textsubscript{i} равно 1 + 0,2 sin(2\ensuremath{\pi}x\textsubscript{i}) sin(\ensuremath{\pi}\ensuremath{\Delta}x)/(\ensuremath{\pi}\ensuremath{\Delta}x).
+
+
+При одинаковых u и p по обе стороны локального разрыва точное решение содержит контакт. Поскольку u = 1, на неподвижной грани выбирается состояние слева. Разности потоков изменяют \ensuremath{\rho} и \ensuremath{\rho}u одинаково, а \ensuremath{\rho}E — на половину изменения плотности. Благодаря этому в точной арифметике сохраняются u = p = 1. Предиктор ГКР поддерживает те же соотношения. В устойчивых расчётах оставшиеся отклонения имеют порядок ошибок округления.
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/15.png}
+\caption*{Рисунок 15. Гладкая волна на семи сетках. Для ГК при CFL = 0,9 отсутствуют точки за полный оборот начиная с N = 400.}
+\end{figure}
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 6. Гладкая сходимость при CFL = 0,5}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.280000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.240000\linewidth-4.3200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.250000\linewidth-4.5000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.230000\linewidth-4.1400pt\relax}@{}}
+\toprule
+\textbf{Схема} & \textbf{\ensuremath{\varepsilon}\textsubscript{800}} & \textbf{\ensuremath{\varepsilon}\textsubscript{1600}} & \textbf{p\textsubscript{800}} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Схема} & \textbf{\ensuremath{\varepsilon}\textsubscript{800}} & \textbf{\ensuremath{\varepsilon}\textsubscript{1600}} & \textbf{p\textsubscript{800}} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Годунов & 0,00244121 & 0,00122663 & 0,993 \\
+ГК & 0,000678345 & 0,000338554 & 1,003 \\
+ГКР & 2,80879×10\textsuperscript{−5} & 7,33990×10\textsuperscript{−6} & 1,936 \\
+\end{longtable}
+\endgroup
+
+На этой задаче ГК уменьшает ошибку, но её наблюдаемый порядок остаётся близким к единице. У ГКР оценка состояния в середине шага улучшает аппроксимацию по времени, и порядок приближается ко второму. Возле гладких максимумов и минимумов minmod обнуляет наклон, поэтому на использованных сетках он немного меньше двух. Результаты всех 63 комбинаций, включая остановки, приведены в таблице Б6.
+
+
+\subsection*{\color{inkblue}Временная погрешность ГК и случай CFL = 0,9}
+
+Рассмотрим на гладком монотонном участке уравнение переноса со скоростью v > 0. Реконструкция ГК аппроксимирует пространственный член v\ensuremath{\rho}\textsubscript{x} с ошибкой O(\ensuremath{\Delta}x\textsuperscript{2}), тогда как разность по времени даёт \ensuremath{\rho}\textsubscript{t} + (\ensuremath{\Delta}t/2)\ensuremath{\rho}\textsubscript{tt} + O(\ensuremath{\Delta}t\textsuperscript{2}). Используя следствие уравнения \ensuremath{\rho}\textsubscript{tt} = v\textsuperscript{2}\ensuremath{\rho}\textsubscript{xx}, получаем дифференциальное приближение (15а.9).
+
+
+\[\rho_t+v\rho_x=-\frac{v^2\Delta t}{2}\rho_{xx}+O(\Delta x^2+\Delta t^2).\]
+
+Коэффициент перед \ensuremath{\rho}\textsubscript{xx} отрицателен, поэтому этот член действует как антидиффузия. При фиксированном пространственном шаге его величина пропорциональна \ensuremath{\Delta}t. Для заданной синусоиды \ensuremath{\int} |\ensuremath{\rho}\textsubscript{xx}| dx = 1,6\ensuremath{\pi}, откуда при v = 1 получаем оценку \ensuremath{\varepsilon} \ensuremath{\approx} 0,8\ensuremath{\pi}\ensuremath{\sum}(\ensuremath{\Delta}t)\textsuperscript{2} к моменту t = 1. На сетке N = 1600 она равна 0,0002029 и 0,0003381 при CFL = 0,3 и 0,5. Расчёт полной системы даёт близкие значения 0,0002035 и 0,0003386.
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/16.png}
+\caption*{Рисунок 16. Гладкий профиль и локальная ошибка у экстремума.}
+\end{figure}
+
+При CFL = 0,9 схема ГК завершает полный оборот на сетках от N = 25 до 200. Уже на N = 200 максимальное отклонение давления достигает |p − 1| \ensuremath{\approx} 0,00677. На N = 400, 800 и 1600 расчёт останавливается при временах около 0,6695, 0,3429 и 0,1602. Для сравнения скалярный перенос на N = 1600 проходит полный оборот при транспортном числе u\ensuremath{\Delta}t/\ensuremath{\Delta}x \ensuremath{\approx} 0,3875. В системе Эйлера шаг выбирается по максимальной скорости |u| + a, а рост отклонений скорости и давления согласуется с усилением акустических возмущений.
+
+
+{\small Алгоритм начального усреднения \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/src/finite_volume.cpp#L42-L54}}{src/\allowbreak{}finite\_\allowbreak{}volume.cpp:42}. Скалярный контроль \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/scripts/part4_advection.py#L9}}{scripts/\allowbreak{}part4\_\allowbreak{}advection.py:9}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part4/advection_control.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part4/\allowbreak{}advection\_\allowbreak{}control.csv}.\par}
+
+\hypertarget{cost}{}
+
+\pdfbookmark[1]{5. Вычислительные затраты}{section-6}
+
+\section*{\color{inkblue}5. Вычислительные затраты}
+
+В сетке из N физических ячеек программа обрабатывает N + 1 грань, включая две граничные. На каждой грани все три схемы решают по одной задаче Римана. В ГКР предиктор дополнительно обрабатывает N физических и две ближайшие фиктивные ячейки, вычисляя по два физических потока на ячейку.
+
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 7а. Вызовы на один шаг}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.220000\linewidth-5.2800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-4.3200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.200000\linewidth-4.8000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.210000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.190000\linewidth-4.5600pt\relax}@{}}
+\toprule
+\textbf{Схема} & \textbf{Задач Римана} & \textbf{F(W) по Риману} & \textbf{F(W) предиктора} & \textbf{Всего F(W)} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Схема} & \textbf{Задач Римана} & \textbf{F(W) по Риману} & \textbf{F(W) предиктора} & \textbf{Всего F(W)} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Годунов & N + 1 & N + 1 & 0 & N + 1 \\
+ГК & N + 1 & N + 1 & 0 & N + 1 \\
+ГКР & N + 1 & N + 1 & 2(N + 2) & 3N + 5 \\
+\end{longtable}
+\endgroup
+
+Задача Сода рассчитывалась до t = 0,25, гладкая волна — до t = 1. Число ячеек менялось от 100 до 3200. Для Годунова, ГК и ГКР использовались общие допустимые CFL 1,0, 0,4 и 1,0 соответственно. Каждую комбинацию запускали три раза, меняя порядок схем. Измерялось время функции evolve, то есть самого цикла расчёта. Создание сетки, сравнение с эталоном и запись CSV в это время не входили. На графике приведена медиана трёх измерений, а отрезками показаны минимум и максимум. \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/tools/export_part5.cpp#L24-L66}}{tools/\allowbreak{}export\_\allowbreak{}part5.cpp:24}.
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/17.png}
+\caption*{Рисунок 17. Ошибка плотности против чистого времени. Каждая точка соответствует одной сетке.}
+\end{figure}
+
+В задаче Сода среди рассмотренных сеток порог \ensuremath{\varepsilon} \ensuremath{\leq} 0,002 быстрее всего достигается схемой ГК при N = 200. Для более строгого порога \ensuremath{\varepsilon} \ensuremath{\leq} 0,001 быстрее оказывается ГКР при N = 800. На гладкой волне при \ensuremath{\varepsilon} \ensuremath{\leq} 0,001 ГКР достаточно N = 200, ГК требуется N = 800, а Годунову — N = 1600. Абсолютное время зависит от компьютера и условий запуска, поэтому его следует читать вместе с числом ячеек и шагов.
+
+
+\subsection*{\color{inkblue}5.3. Время до заданной точности}
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 7б. Быстрейшая из измеренных сеток: N / время, с}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.190000\linewidth-4.5600pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-3.3600pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.230000\linewidth-5.5200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.210000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.230000\linewidth-5.5200pt\relax}@{}}
+\toprule
+\textbf{Задача} & \textbf{Порог \ensuremath{\varepsilon}} & \textbf{Годунов} & \textbf{ГК} & \textbf{ГКР} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Задача} & \textbf{Порог \ensuremath{\varepsilon}} & \textbf{Годунов} & \textbf{ГК} & \textbf{ГКР} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Сод & 0,01 & 200 / 0,0064 & 100 / 0,0076 & 100 / 0,0036 \\
+Сод & 0,003 & 1600 / 0,9710 & 200 / 0,0152 & 200 / 0,0066 \\
+Сод & 0,002 & 3200 / 3,5345 & 200 / 0,0152 & 400 / 0,0533 \\
+Сод & 0,001 & — & 800 / 0,3678 & 800 / 0,1830 \\
+Сод & 0,0005 & — & 3200 / 8,5162 & 3200 / 3,7633 \\
+Волна & 0,01 & 200 / 0,0300 & 100 / 0,0193 & 100 / 0,0081 \\
+Волна & 0,003 & 800 / 1,0725 & 200 / 0,0767 & 100 / 0,0081 \\
+Волна & 0,001 & 1600 / 1,9058 & 800 / 1,9143 & 200 / 0,0316 \\
+Волна & 0,0001 & — & — & 400 / 0,2174 \\
+Волна & 1,00×10\textsuperscript{−5} & — & — & 1600 / 1,9580 \\
+\end{longtable}
+\endgroup
+
+Прочерк означает, что порог не достигнут среди N до 3200. Выбор делается непосредственно по измеренным точкам. Медианы и ошибки на всех сетках приведены в таблице Б7.
+
+
+\subsection*{\color{inkblue}5.4. ГК и ГКР при одинаковом CFL = 0,45}
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 7в. Отношение \ensuremath{\varepsilon}(ГК) / \ensuremath{\varepsilon}(ГКР)}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.140000\linewidth-4.2000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.160000\linewidth-4.8000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.190000\linewidth-5.7000pt\relax}@{}}
+\toprule
+\textbf{Торо} & \textbf{N = 100} & \textbf{N = 200} & \textbf{N = 400} & \textbf{N = 800} & \textbf{N = 1600} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Торо} & \textbf{N = 100} & \textbf{N = 200} & \textbf{N = 400} & \textbf{N = 800} & \textbf{N = 1600} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+1 & 0,576 & 0,629 & 0,704 & 0,802 & 1,046 \\
+2 & 0,963 & 1,705 & 2,567 & 3,580 & 4,343 \\
+3 & 0,859 & 0,817 & 0,763 & 0,699 & 0,616 \\
+4 & 0,860 & 0,817 & 0,750 & 0,704 & 0,634 \\
+5 & 0,845 & 0,829 & 0,769 & 0,757 & 0,713 \\
+\end{longtable}
+\endgroup
+
+Отношение меньше единицы означает, что в соответствующей паре ошибка ГК меньше. Так получилось в 20 из 25 сравнений и на всех пяти сетках для тестов Торо 3–5. В задаче Сода при N = 1600 точнее ГКР, а в тесте Торо 2 преимущество ГКР растёт начиная с N = 200. Вблизи разрывов на общую ошибку сильно влияют ширина фронта и действие ограничителя. Теоретический порядок ГКР характеризует гладкие участки, поэтому сравнение на разрывных решениях может дать другой результат.
+
+
+{\small Данные замеров и сопоставления \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part5/timings.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part5/\allowbreak{}timings.csv}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part5/toro_equal_cfl.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part5/\allowbreak{}toro\_\allowbreak{}equal\_\allowbreak{}cfl.csv}.\par}
+
+\clearpage
+
+\hypertarget{artifacts}{}
+
+\pdfbookmark[1]{6. Артефакты и контрольные опыты}{section-7}
+
+\section*{\color{inkblue}6. Артефакты и контрольные опыты}
+
+В этом разделе рассматриваются отклонения численного решения от точного: колебания, ступеньки и локальные всплески. Для их изучения выполнен 41 опыт. В каждом контрольном сравнении менялся один параметр, а остальные сохранялись. Временные ряды построены по слоям, которые программа проверила и приняла. Помимо \ensuremath{\rho}, u, p и e рассматривается энтропийная функция s = p/\ensuremath{\rho}\textsuperscript{\ensuremath{\gamma}}.
+
+
+Для оценки колебаний давления измерялся его размах на двух звёздных плато между контактом и ближайшими волнами. Чтобы исключить сами переходы, от края каждой области делался отступ max(2\ensuremath{\Delta}x; 0,1 ширины области). Из двух размахов выбирался больший. Когда использовалось другое фиксированное окно, оно указано в описании опыта. Чистое время в таблицах 9–16 — медиана пяти прогонов без записи промежуточных слоёв. Для периодической волны TV\textsuperscript{+} рассчитана по численному профилю и точным средним той же сетки, как в п. 1.7 задания. Реализация \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/tools/export_part6.cpp#L145-L169}}{наблюдателя}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/src/artifact_metrics.cpp#L20-L67}}{формулы метрик}.
+
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 8. Сводка причин и контрольных сравнений}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.240000\linewidth-2.8800pt\relax}>{\raggedright\arraybackslash}p{\dimexpr0.450000\linewidth-5.4000pt\relax}>{\raggedright\arraybackslash}p{\dimexpr0.310000\linewidth-3.7200pt\relax}@{}}
+\toprule
+\textbf{Эффект} & \textbf{Что показал контроль} & \textbf{Способ ослабления} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Эффект} & \textbf{Что показал контроль} & \textbf{Способ ослабления} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+\hyperlink{a-sod}{1. Плато Сода} & Отклонения сохраняются при сдвиге x\textsubscript{0}. Их амплитуда зависит от шага по времени и выбранной схемы. & Снизить CFL или перейти на ГКР. \\
+\hyperlink{a-low}{2. Перегрев в Торо 2} & При старте с точных средних на раннем слое пик заметно уменьшается. Сгущение при обычном старте помогает частично. & Сгущение. При известном эталоне возможен точный старт. \\
+\hyperlink{a-fan}{3. Ступенька в веере} & При большом CFL начало веера сдвинуто у обеих схем, хотя общая TV меняется слабо. & Уменьшить CFL 1,1 \ensuremath{\to} 1,0. \\
+\hyperlink{a-tail3}{4. Хвост веера Торо 3} & След остаётся после старта с точного раннего слоя, а его амплитуда уменьшается при сгущении сетки. & Сгущать сетку. \\
+\hyperlink{a-tail4}{5. Хвост веера Торо 4} & При обратном направлении сильного веера также наблюдается колебательный след сходного масштаба. & Сгущать сетку. \\
+\hyperlink{a-slow}{6. Медленный удар Торо 5} & Колебания сохраняются при сдвиге x\textsubscript{0} и точном старте. Их размах зависит от схемы. & ГКР как компромисс по размаху и \ensuremath{\varepsilon}. \\
+\hyperlink{a-high}{7. Рост u и p у ГК} & При большом CFL возмущения в системе Эйлера растут. Отдельный скалярный тест проходит полный оборот. & CFL 0,5 или ГКР. \\
+\hyperlink{a-peak}{8. Гладкие экстремумы} & Minmod обнуляет наклон около экстремума. На более мелкой сетке ошибка становится меньше. & Сгущать сетку или изучить специальный ограничитель. \\
+\end{longtable}
+\endgroup
+
+{\small В отчёте приведены данные повторного запуска. Формат и состав файлов можно посмотреть в сохранённых \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part6/runs.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part6/\allowbreak{}runs.csv}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part6/trace.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part6/\allowbreak{}trace.csv} и \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part6/profiles.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part6/\allowbreak{}profiles.csv}. Протокол контрольного запуска на точных средних приведён в \hyperlink{app-warm}{приложении В}.\par}
+
+\hypertarget{a-sod}{}
+
+\subsection*{\color{inkblue}6.1. Отклонения на звёздном плато Сода}
+
+На участке между контактным разрывом и ударной волной точное давление постоянно. В расчёте ГК при N = 200 и CFL = 0,45 на этом плато видны небольшие колебания давления p и скорости u. В интервале 0,80 \ensuremath{\leq} x \ensuremath{\leq} 0,9175 размах p составляет около 8,64×10\textsuperscript{−4}, а соседние максимумы находятся на расстоянии 3–7 ячеек. На профилях \ensuremath{\rho} и e сильнее заметны переходы у самих волн. Поведение s зависит в том числе от изменения плотности, поэтому отдельную моду s здесь не выделяем.
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/18.png}
+\caption*{Рисунок 18. Давление на правом плато к t = 0,25 и история размаха p по принятому слою.}
+\end{figure}
+
+Колебания становятся заметны при формировании плато и в рассмотренном интервале времени остаются ограниченными. Если сдвинуть начальный разрыв на 0,5\ensuremath{\Delta}x, измеренный размах давления составляет около 0,00198 против 0,00181 в исходном расчёте. Отклонения сохраняются и при запуске с точного раннего слоя. У Годунова измеренный размах на плато может быть больше из-за более широких переходов около волн.
+
+
+Опыты показывают, что величина отклонения зависит от численного метода и временного шага. При уменьшении CFL у ГК размах снижается до 0,000738. Для ГКР при исходном CFL = 0,45 он составляет 0,000594. Эти сравнения связывают эффект с дискретизацией вблизи волн, однако вклад отдельных членов погрешности ими не измерен.
+
+
+\begingroup
+\hbadness=10000
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 9. Контрольный опыт и чистое время расчёта}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.080000\linewidth-2.8800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-3.6000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.120000\linewidth-4.3200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}@{}}
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Исходный & 200 & 0,45 & 0,002043 & +0,01093 & 243 & 0,0440 \\
+Контроль & 200 & 0,3 & 0,002056 & +0,00362 & 364 & 0,0600 \\
+\end{longtable}
+\endgroup
+
+{\small За уменьшение CFL приходится заплатить большим числом шагов: оно возрастает с 243 до 364. На гладкой волне ГК при CFL = 0,3 и 0,5 даёт порядок p\textsubscript{800} около 1,01 и 1,00 соответственно (таблица Б6). ГКР показывает почти второй порядок на гладкой волне, но в этом опыте с разрывом её общая ошибка \ensuremath{\varepsilon} выше.\par}
+
+\hypertarget{a-low}{}
+
+\subsection*{\color{inkblue}6.2. Перегрев в области низкого давления Торо 2}
+
+В тесте Торо 2 два веера разрежения расходятся от центра. Между ними точное постоянное состояние занимает приблизительно x = 0,4478–0,5522. При N = 200 решение Годунова даёт в 20 ячейках этого участка превышение внутренней энергии e над эталоном более чем на 0,1. В центре заметен один широкий пик: точное значение e = 0,21667, численное — 0,89358. Здесь также видны пониженная плотность, повышенные p и s и небольшие отклонения скорости по обе стороны центра.
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/19.png}
+\caption*{Рисунок 19. Профили e и история значения в ячейке у центра x\textsubscript{0}. Сгущение частично уменьшает перегрев.}
+\end{figure}
+
+По временному ряду видно, что пик появляется в начале формирования вееров. В этой области плотность мала, поэтому вычисление e = p/[(\ensuremath{\gamma} − 1)\ensuremath{\rho}] чувствительно к ошибкам p и \ensuremath{\rho}. В точном разрежении энтропийная функция s = p/\ensuremath{\rho}\textsuperscript{\ensuremath{\gamma}} постоянна. В ближайшей к центру ячейке Годунов даёт s \ensuremath{\approx} 2,17 при точном значении 0,4. Такой рост согласуется с описанной в [6] связью численного перегрева и изменения энтропии.
+
+
+Для контроля мы запустили те же схемы с точных средних на раннем слое t\textsubscript{0} = 0,015, сохранив сетку и конечное время. В центре при этом получены e = 0,2239 для Годунова и 0,2242 для ГКР. При старте с t\textsubscript{0} = 0,0375 значения составили 0,2156 и 0,2168. Уменьшение пика показывает, что его основная часть связана с начальной стадией расчёта. Такой контроль требует знания точного решения на раннем слое. Для более общего случая в [6] предложен гибридный подход с контролем энтропии.
+
+
+\begingroup
+\hbadness=10000
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 10. Контрольный опыт и чистое время расчёта}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.080000\linewidth-2.8800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-3.6000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.120000\linewidth-4.3200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}@{}}
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Исходный & 200 & 0,45 & 0,007977 & +0,01831 & 184 & 0,0319 \\
+Контроль & 800 & 0,45 & 0,002425 & +0,02519 & 733 & 0,4444 \\
+\end{longtable}
+\endgroup
+
+{\small При обычном запуске сгущение ГКР с N = 200 до 800 уменьшает центральное e с 0,7420 до 0,6520, однако заметный перегрев остаётся. На гладкой волне такое же сгущение снижает \ensuremath{\varepsilon} с 3,91×10\textsuperscript{−4} до 2,81×10\textsuperscript{−5} при CFL = 0,5. В контрольном опыте чистое время расчёта увеличивается примерно в 14 раз.\par}
+
+\hypertarget{a-fan}{}
+
+\subsection*{\color{inkblue}6.3. Ступенька на склоне веера Торо 2}
+
+При N = 400 и CFL = 1,1 начало левого веера получается смещённым. В точном решении плотность начинает уменьшаться около x = 0,088. В численном расчёте она остаётся близкой к начальному значению примерно до x = 0,12, а затем резко падает за несколько ячеек. Такая ступенька видна в \ensuremath{\rho} и сопровождается смещением u, p и e. На s также влияет отдельный перегрев в центре.
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/20.png}
+\caption*{Рисунок 20. Левая голова веера на конечном слое t = 0,15 и почти совпадающие истории TV.}
+\end{figure}
+
+На монотонном участке сумма соседних перепадов плотности равна разности его крайних значений. Поэтому резкая ступенька может почти не изменить TV, одновременно увеличив ошибку \ensuremath{\varepsilon}. Если уменьшить CFL до 1,0 при той же сетке и схеме, ступенька исчезает у Годунова и ГКР. Например, у ГКР \ensuremath{\varepsilon} уменьшается с 0,02675 до 0,00371, тогда как TV\textsuperscript{+} меняется с 0,01963 до 0,02013. Контроль показывает сильную зависимость этого дефекта от временного шага.
+
+
+\begingroup
+\hbadness=10000
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 11. Контрольный опыт и чистое время расчёта}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.080000\linewidth-2.8800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-3.6000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.120000\linewidth-4.3200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}@{}}
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Исходный & 400 & 1,1 & 0,02761 & +0,02047 & 150 & 0,0421 \\
+Контроль & 400 & 1 & 0,004994 & +0,02035 & 165 & 0,0466 \\
+\end{longtable}
+\endgroup
+
+{\small При уменьшении CFL число шагов увеличивается со 150 до 165. В проверенном гладком тесте при CFL = 0,9 наблюдаемый порядок составляет около 1,0 у Годунова и 1,94 у ГКР. Гладкую точность при CFL = 1,0 и 1,1 отдельно не сравнивали.\par}
+
+\hypertarget{a-tail3}{}
+
+\subsection*{\color{inkblue}6.4. След за хвостом сильного веера Торо 3}
+
+В расчёте ГК при N = 200 и CFL = 0,45 за хвостом левого веера, около x \ensuremath{\approx} 0,333, появляются колебания скорости и давления. В интервале 0,34 \ensuremath{\leq} x \ensuremath{\leq} 0,58 они охватывают 48 ячеек, а расстояние между соседними максимумами p составляет примерно 5–6\ensuremath{\Delta}x. На \ensuremath{\rho} и e также видны отклонения, частично связанные с расположенным рядом контактом. Отдельный вклад s в этом окне не определён.
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/21.png}
+\caption*{Рисунок 21. Участок за хвостом левого веера и история размаха звёздного давления.}
+\end{figure}
+
+Колебания появляются по мере формирования звёздного плато. На рассмотренном интервале их размах остаётся ограниченным. У ГК сгущение с N = 200 до 400 уменьшает конечный размах с 7,60 до 5,65. Для Годунова на N = 200 он равен 12,37. Снижение CFL до 0,30 даёт размах 7,43 при \ensuremath{\varepsilon} = 0,08233. Если начать расчёт с точного слоя t\textsubscript{0} = 0,0012, след сохраняется, а измеренный размах составляет 17,76.
+
+
+Сохранение следа после старта с точного раннего слоя показывает, что эффект не сводится к погрешности первого шага. Вероятно, его поддерживают дискретизация веера и последующее распространение возмущений. Вклад отдельных волн и конкретного механизма численной диссипации в этих опытах не разделён.
+
+
+\begingroup
+\hbadness=10000
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 12. Контрольный опыт и чистое время расчёта}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.080000\linewidth-2.8800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-3.6000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.120000\linewidth-4.3200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}@{}}
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Исходный & 200 & 0,45 & 0,07428 & −0,2406 & 285 & 0,0423 \\
+Контроль & 400 & 0,45 & 0,03998 & +0,07384 & 571 & 0,1526 \\
+\end{longtable}
+\endgroup
+
+{\small При сгущении сетки растут и число граней, и число шагов. В этом сравнении чистое время увеличивается примерно в 3,6 раза. Для ГК на гладком тесте наблюдаемый порядок остаётся близким к первому.\par}
+
+\hypertarget{a-tail4}{}
+
+\subsection*{\color{inkblue}6.5. След за хвостом сильного веера Торо 4}
+
+В тесте Торо 4 сильный веер направлен в противоположную сторону. При N = 200 и CFL = 0,45 отклонения u и p располагаются слева от его хвоста около x \ensuremath{\approx} 0,654. В окне x = 0,45–0,65 находятся 40 центров ячеек, а максимумы давления разделены примерно 5–6\ensuremath{\Delta}x. На профилях \ensuremath{\rho} и e также видны связанные отклонения. Значение s около контакта зависит и от перепада плотности.
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/22.png}
+\caption*{Рисунок 22. Участок перед правым веером и история размаха давления.}
+\end{figure}
+
+На сетке N = 200 конечный размах давления равен 0,813 у ГК и 1,645 у Годунова. При уменьшении CFL ГК до 0,30 он снижается до 0,751, хотя общая \ensuremath{\varepsilon} возрастает до 0,07679. Сгущение даёт размах 0,637 и одновременно снижает \ensuremath{\varepsilon}. При старте ГК с точных средних на t\textsubscript{0} = 0,0035 размах составляет 1,529. Следовательно, одной погрешностью первого шага сохранение следа объяснить нельзя.
+
+
+Результаты связывают след с расчётом сильного веера на сетке. При сгущении локальный размах уменьшается, а общая TV\textsuperscript{+} меняет знак, поскольку в неё входят перепады на всём профиле. Поэтому обе меры дополняют друг друга.
+
+
+\begingroup
+\hbadness=10000
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 13. Контрольный опыт и чистое время расчёта}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.080000\linewidth-2.8800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-3.6000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.120000\linewidth-4.3200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}@{}}
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Исходный & 200 & 0,45 & 0,06913 & −0,3401 & 263 & 0,0395 \\
+Контроль & 400 & 0,45 & 0,03723 & +0,04943 & 527 & 0,1370 \\
+\end{longtable}
+\endgroup
+
+{\small На сетке N = 400 чистое время расчёта примерно в 3,5 раза больше. На гладкой волне наблюдаемый порядок ГК остаётся близким к единице.\par}
+
+\hypertarget{a-slow}{}
+
+\subsection*{\color{inkblue}6.6. Колебательный след медленного удара Торо 5}
+
+Левая ударная волна в тесте Торо 5 движется медленно, со скоростью около 0,790. К моменту t = 0,035 она находится в x \ensuremath{\approx} 0,5276. За фронтом у ГК видны колебания p, u и \ensuremath{\rho}, которые отражаются также на e и s. В интервале 0,5375–0,6975 на сетке N = 200 расположены 33 центра ячеек, а два локальных максимума p разделены примерно на 15\ensuremath{\Delta}x. Полная вариация растёт по мере движения фронта по сетке.
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/23.png}
+\caption*{Рисунок 23. Давление за медленным ударом при трёх схемах и изменение полной вариации во времени.}
+\end{figure}
+
+В одном и том же окне размах p составляет 30,45 у ГК, 17,16 у ГКР и 5,31 у Годунова. При сдвиге начального разрыва на 0,5\ensuremath{\Delta}x показатель TV\textsuperscript{+} остаётся высоким и равен 1,468. При старте с точного слоя t\textsubscript{0} = 0,0035 размах на звёздных плато составляет 27,55. Результаты согласуются с тем, что движущийся по сетке ударный фронт продолжает создавать возмущения [7].
+
+
+Схема Годунова сильнее сглаживает колебания, однако её ошибка плотности достигает 0,61857, а контакт становится шире. У ГКР снижение размаха сопровождается меньшим ростом \ensuremath{\varepsilon}. Специальный способ уменьшения колебаний через изменение расщепления потока описан в [8].
+
+
+\begingroup
+\hbadness=10000
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 14. Контрольный опыт и чистое время расчёта}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.080000\linewidth-2.8800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-3.6000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.120000\linewidth-4.3200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}@{}}
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Исходный & 200 & 0,45 & 0,2342 & +1,667 & 467 & 0,0621 \\
+Контроль & 200 & 0,45 & 0,2824 & +1,124 & 467 & 0,0692 \\
+\end{longtable}
+\endgroup
+
+{\small В этих двух расчётах число шагов совпадает. Дополнительная стоимость ГКР связана с вычислением потоков в предикторе и отражена в измеренном времени. На гладкой задаче ГКР даёт порядок около двух.\par}
+
+\hypertarget{a-high}{}
+
+\subsection*{\color{inkblue}6.7. Рост акустических возмущений у ГК}
+
+На гладкой волне при N = 200 и CFL = 0,9 схема ГК создаёт заметные колебания скорости и давления. В точном решении обе величины постоянны и равны единице. Отклонения появляются также в \ensuremath{\rho}, e и s. На конечном слое основная пространственная гармоника u − 1 имеет длину около 3,7\ensuremath{\Delta}x. На более мелкой сетке N = 400 возмущения растут сильнее, и расчёт останавливается при t \ensuremath{\approx} 0,6695 после 805 принятых шагов.
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/24.png}
+\caption*{Рисунок 24. Отклонение u при t = 1 на N = 200 и максимальная ошибка p по времени. Линия N = 400 обрывается при остановке.}
+\end{figure}
+
+В отдельном опыте для скалярного переноса плотности с тем же minmod полный оборот при CFL = 0,9 выполняется успешно. Транспортное число в нём не превышает примерно 0,389. В системе Эйлера, напротив, ошибки u и p растут. Уменьшение CFL до 0,5 снижает max |p − 1| с 0,00677 до уровня округления, а ГКР при CFL = 0,9 также сохраняет u и p постоянными с точностью округления. Сравнение указывает на усиление газодинамических, прежде всего акустических, возмущений при большом шаге ГК.
+
+
+{\small Ранее сохранённые результаты части 6 для этих двух запусков отличаются от повторного расчёта. В старой серии при N = 200 указана \ensuremath{\varepsilon} = 0,0049694, а при N = 400 время остановки равно 0,65106. При повторном запуске получены \ensuremath{\varepsilon} = 0,0049442 и t = 0,66952, что совпадает с повторной серией части 4. Причина расхождения сохранённых данных не установлена.\par}
+
+\begingroup
+\hbadness=10000
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 15. Контрольный опыт и чистое время расчёта}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.080000\linewidth-2.8800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-3.6000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.120000\linewidth-4.3200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}@{}}
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Исходный & 200 & 0,9 & 0,004944 & +0,03369 & 517 & 0,0661 \\
+Контроль & 200 & 0,5 & 0,00274 & −0,00257 & 929 & 0,1162 \\
+\end{longtable}
+\endgroup
+
+{\small Уменьшение шага увеличивает время расчёта, но снижает \ensuremath{\varepsilon} до 0,00274 и позволяет наблюдать на гладкой задаче сходимость порядка около единицы. В контрольном расчёте ГКР при CFL = 0,9 получена \ensuremath{\varepsilon} = 0,000305, а порядок на мелких сетках близок к 1,94.\par}
+
+\hypertarget{a-peak}{}
+
+\subsection*{\color{inkblue}6.8. Сглаживание максимумов и минимумов у ГКР}
+
+При расчёте гладкой волны схемой ГКР на N = 200 и CFL = 0,5 максимум около x \ensuremath{\approx} 0,25 и минимум около x \ensuremath{\approx} 0,75 становятся более пологими. В окне 0,17–0,33 максимальная ошибка плотности равна |\ensuremath{\delta}\ensuremath{\rho}| = 0,00230, ошибки e и s достигают 0,00402 и 0,00209. Скорость и давление при этом сохраняются с точностью порядка 10\textsuperscript{−15}.
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth,height=0.36\textheight,keepaspectratio]{figures/25.png}
+\caption*{Рисунок 25. Верхушка гладкой волны и потеря полной вариации при переносе.}
+\end{figure}
+
+Вблизи гладкого экстремума разности с левым и правым соседом имеют разные знаки. Поэтому minmod обнуляет наклон и локальная реконструкция становится постоянной. Это постепенно сглаживает вершину. К концу оборота TV плотности у ГКР равна 0,7644, 0,7844 и 0,7931 при N = 100, 200 и 400. Уменьшение дефекта при сгущении и постоянство u и p согласуются с ролью пространственного ограничителя.
+
+
+На более мелкой сетке ошибка у экстремума уменьшается. Для лучшего сохранения гладких экстремумов при той же сетке в литературе предложены специальные ограничители. Один из них для метода PPM описан Colella и Sekora [9].
+
+
+\begingroup
+\hbadness=10000
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица 16. Контрольный опыт и чистое время расчёта}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.080000\linewidth-2.8800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-3.6000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.120000\linewidth-4.3200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-6.1200pt\relax}@{}}
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Расчёт} & \textbf{N} & \textbf{CFL} & \textbf{\ensuremath{\varepsilon}\textsubscript{N}} & \textbf{TV\textsuperscript{+}} & \textbf{Шаги} & \textbf{Время, с} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Исходный & 200 & 0,5 & 0,0003908 & −0,0092 & 929 & 0,1233 \\
+Контроль & 400 & 0,5 & 0,000106 & −0,00373 & 1858 & 0,5920 \\
+\end{longtable}
+\endgroup
+
+{\small Сгущение в контрольном запуске увеличило чистое время примерно в 4,8 раза. При переходе от N = 200 к N = 400 наблюдаемый порядок равен 1,88, а на последнем удвоении сетки достигает 1,94.\par}
+
+\clearpage
+
+\hypertarget{conclusions}{}
+
+\pdfbookmark[1]{7. Выводы по утверждениям У1–У5}{section-8}
+
+\section*{\color{inkblue}7. Выводы по утверждениям У1–У5}
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.470000\linewidth-2.8200pt\relax}>{\raggedright\arraybackslash}p{\dimexpr0.530000\linewidth-3.1800pt\relax}@{}}
+\toprule
+\textbf{Утверждение и вывод} & \textbf{Проверка} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Утверждение и вывод} & \textbf{Проверка} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+\textbf{У1. Подтверждается с оговоркой.} В гладкой области пространственная реконструкция ГК имеет второй порядок, а шаг по времени — первый. & Разложение в части 4 показывает ведущую временную погрешность O(\ensuremath{\Delta}t). При связи \ensuremath{\Delta}t \ensuremath{\propto} \ensuremath{\Delta}x общий наблюдаемый порядок на мелких сетках составляет около 1,00. Этот опыт измеряет совместную ошибку по пространству и времени. \hyperlink{order}{Рисунок 15 и таблица 6}. \\
+\textbf{У2. Подтверждается с оговоркой.} Для ГК по выбранному критерию требуется меньший шаг по времени. & На сетках N = 200, 400 и 800 все тесты 1–4 одновременно прошли порог при CFL = 0,4. В задаче Сода следующий проверенный CFL = 0,5 уже превышает этот порог. Полученное значение относится к данному набору опытов и критерию. \hyperlink{cfl}{Таблица 3 и рисунок 8}. \\
+\textbf{У3. Подтверждается с оговоркой.} На гладком решении ГКР показывает сходимость, близкую ко второму порядку, при дополнительных вычислениях в предикторе. & Для перехода N = 800 \ensuremath{\to} 1600 получен порядок p\textsubscript{800} \ensuremath{\approx} 1,94. За шаг ГКР решает N + 1 задачу Римана и дополнительно вычисляет 2(N + 2) физических потоков. На гладкой волне для \ensuremath{\varepsilon} \ensuremath{\leq} 0,001 ей хватило N = 200, тогда как ГК потребовалось N = 800. \hyperlink{cost}{Рисунки 15, 17 и таблицы 6, 7а–7б}. \\
+\textbf{У4. Подтверждается в пределах перебора.} Для ГКР и Годунова получен одинаковый общий максимум CFL. & Общий максимум равен 1,0 на всех трёх сетках. При CFL = 1,1 в задаче Сода обе схемы превышают порог TV\textsuperscript{+}. В тесте Торо 2 при том же увеличении CFL ошибка \ensuremath{\varepsilon} сильно растёт, хотя TV меняется мало. \hyperlink{cfl}{Таблицы 3–4 и рисунок 6}. \\
+\textbf{У5. Подтверждается с оговоркой.} На гладкой волне ГК уменьшает ошибку, а ГКР также повышает наблюдаемый порядок сходимости. & При N = 1600 и CFL = 0,5 ошибки Годунова, ГК и ГКР составляют около 0,001227, 0,0003386 и 0,00000734. На тестах с разрывами при одинаковом CFL ошибка ГК меньше в 20 из 25 сравнений. \hyperlink{order}{Таблицы 6 и 7в}. \\
+\end{longtable}
+\endgroup
+
+\subsection*{\color{inkblue}Состав группы и вклад участников}
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.310000\linewidth-1.8600pt\relax}>{\raggedright\arraybackslash}p{\dimexpr0.690000\linewidth-4.1400pt\relax}@{}}
+\toprule
+\textbf{Участник} & \textbf{Вклад} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Участник} & \textbf{Вклад} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Мыкин Алексей & Архитектура программного комплекса, ввод и вывод данных, задание условий. \\
+Жилин Никита & Расчётные функции, модули и решатели внутри этой архитектуры. \\
+Полонский Максим & Построение графиков, скрипты визуализации и анализа данных. \\
+\end{longtable}
+\endgroup
+
+{\small Распределение работы приведено по \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/docs/hw15a_part7.md#L47-L53}}{описанию группы в репозитории}.\par}
+
+\clearpage
+
+\hypertarget{sources}{}
+
+\pdfbookmark[1]{Источники и воспроизведение}{section-9}
+
+\section*{\color{inkblue}Источники и воспроизведение}
+
+[1] \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/docs/hw15a.pdf}}{Домашнее задание к §15а. Проверка утверждений о числе Куранта и порядке точности}. Разностные схемы, семестр 1. С. 1–6.
+
+
+[2] Лекции курса. \href{\detokenize{https://polinakozhurina.github.io/cfd-course/sem1/s1-15.html}}{§15. Метод Годунова}, \href{\detokenize{https://polinakozhurina.github.io/cfd-course/sem1/s1-15a.html}}{§15а. Схемы с реконструкцией внутри ячейки}.
+
+
+[3] \href{\detokenize{https://github.com/menataoff/riemann-solver/tree/4dbcdd455f4e7943494d7ba831afba7538e8c169}}{menataoff/\allowbreak{}riemann-solver}. Версия 4dbcdd4. Исходный код, команды сборки и запуска, таблицы и рисунки.
+
+
+[4] Toro E. F. \textit{Riemann Solvers and Numerical Methods for Fluid Dynamics.} 3rd ed. Springer, 2009. Табл. 4.1–4.3 и гл. 6, по списку литературы задания.
+
+
+[5] Родионов А. В. \textit{Разработка методов и программ для численного моделирования неравновесных сверхзвуковых течений в приложении к аэрокосмическим и астрофизическим задачам.} Диссертация. Саров, 2019. Разд. 1.2.2–1.2.4 и рис. 1.3. Формулировки У1–У5 приведены в [1].
+
+
+[6] Liou M.-S. \href{\detokenize{https://ntrs.nasa.gov/citations/20150007675}}{Why Is the Overheating Problem Difficult? The Role of Entropy}. NASA NTRS 20150007675. Разрежение, нагрев и энтропия.
+
+
+[7] Jin S., Liu J.-G. \href{\detokenize{https://sites.math.duke.edu/~jliu/pdf/Jin_Liu_MatContemp_1996.pdf}}{Oscillations Induced by Numerical Viscosities}. О механизме следа за медленным ударом.
+
+
+[8] \href{\detokenize{https://doi.org/10.1016/S0898-1221(03)90137-4}}{A Numerical Study of Postshock Oscillations in Slowly Moving Shock Waves}. Computers \& Mathematics with Applications 46 (2003), 719–739. Модификация расщепления потока.
+
+
+[9] Colella P., Sekora M. D. \href{\detokenize{https://doi.org/10.1016/j.jcp.2008.03.034}}{A Limiter for PPM That Preserves Accuracy at Smooth Extrema}. Journal of Computational Physics 227 (2008), 7069–7076.
+
+
+\subsection*{\color{inkblue}Воспроизведение серий}
+
+Серии расчётов повторены программами export\_part2 … export\_part6. Скрипты plot\_part2 … plot\_part6 используют полученные CSV-файлы для построения профилей и таблиц. В части 6 показаны увеличенные участки профилей и изменение показателей со временем. Для замеров без записи промежуточных слоёв и проверки точного старта использовалась та же функция evolve.
+
+
+{\small Команды для Windows и Linux указаны в \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/README.md#L9-L113}}{README репозитория}. Исходные параметры \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/examples/toro_1.yaml}}{Торо 1}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/examples/toro_2.yaml}}{Торо 2}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/examples/toro_3.yaml}}{Торо 3}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/examples/toro_4.yaml}}{Торо 4}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/examples/toro_5.yaml}}{Торо 5}.\par}
+
+\clearpage
+
+\hypertarget{app-cfl}{}
+
+\pdfbookmark[1]{Приложение А. Основной перебор CFL}{section-10}
+
+\section*{\color{inkblue}Приложение А. Основной перебор CFL}
+
+\subsection*{\color{inkblue}А1. Годунов, N = 400}
+
+В каждой ячейке таблицы сверху указана ошибка \ensuremath{\varepsilon}\textsubscript{N}, снизу — TV\textsuperscript{+} со знаком. Обозначение «ост.» означает, что расчёт прервался до момента вывода; рядом приведено время последнего принятого слоя. Для всех сочетаний число замен равно нулю. Тест 5 рассматривается отдельно от критерия допустимости по TV\textsuperscript{+}.
+
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица А1. Все заданные CFL}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedleft\arraybackslash}p{\dimexpr0.130000\linewidth-3.9000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.190000\linewidth-5.7000pt\relax}@{}}
+\toprule
+\textbf{CFL} & \textbf{Торо 1} & \textbf{Торо 2} & \textbf{Торо 3} & \textbf{Торо 4} & \textbf{Торо 5} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{CFL} & \textbf{Торо 1} & \textbf{Торо 2} & \textbf{Торо 3} & \textbf{Торо 4} & \textbf{Торо 5} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+0,3 & 0,007885\newline{}+0,001784 & 0,01711\newline{}+0,02257 & 0,1255\newline{}−0,8256 & 0,1194\newline{}−0,9655 & 0,4243\newline{}+0,2151 \\
+0,4 & 0,007591\newline{}+0,001678 & 0,01575\newline{}+0,02252 & 0,1221\newline{}−0,7502 & 0,1162\newline{}−0,8858 & 0,414\newline{}+0,2126 \\
+0,5 & 0,007292\newline{}+0,001633 & 0,01429\newline{}+0,02232 & 0,1186\newline{}−0,6756 & 0,1129\newline{}−0,8059 & 0,4036\newline{}+0,2245 \\
+0,55 & 0,007137\newline{}+0,001637 & 0,01352\newline{}+0,02218 & 0,1169\newline{}−0,639 & 0,1112\newline{}−0,7663 & 0,3984\newline{}+0,4107 \\
+0,6 & 0,006983\newline{}+0,001663 & 0,01272\newline{}+0,02202 & 0,1151\newline{}−0,6024 & 0,1095\newline{}−0,726 & 0,393\newline{}+0,2263 \\
+0,65 & 0,006829\newline{}+0,00171 & 0,01189\newline{}+0,02185 & 0,1133\newline{}−0,5659 & 0,1078\newline{}−0,684 & 0,388\newline{}+0,3516 \\
+0,7 & 0,006675\newline{}+0,001789 & 0,01102\newline{}+0,02167 & 0,1115\newline{}−0,5301 & 0,1061\newline{}−0,6434 & 0,3826\newline{}+0,4192 \\
+0,75 & 0,006519\newline{}+0,001895 & 0,0101\newline{}+0,02148 & 0,1096\newline{}−0,4939 & 0,1043\newline{}−0,6044 & 0,3772\newline{}+0,2456 \\
+0,8 & 0,00636\newline{}+0,002032 & 0,00914\newline{}+0,02128 & 0,1077\newline{}−0,4592 & 0,1025\newline{}−0,5626 & 0,3719\newline{}+0,2435 \\
+0,9 & 0,006033\newline{}+0,002444 & 0,00706\newline{}+0,02084 & 0,1039\newline{}−0,3912 & 0,09883\newline{}−0,4829 & 0,3613\newline{}+0,7072 \\
+1,0 & 0,005695\newline{}+0,003167 & 0,004994\newline{}+0,02035 & 0,09995\newline{}−0,3268 & 0,09508\newline{}−0,4062 & 0,3522\newline{}+1,969 \\
+1,1 & 0,005639\newline{}+0,06664 & 0,02761\newline{}+0,02047 & 0,09595\newline{}−0,267 & 0,09128\newline{}−0,3341 & 0,3411\newline{}+1,919 \\
+\end{longtable}
+\endgroup
+
+{\small Исходные значения, время остановки и диагностические сообщения \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part3/runs.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part3/\allowbreak{}runs.csv}.\par}
+
+\subsection*{\color{inkblue}А2. ГК, N = 400}
+
+В каждой ячейке таблицы сверху указана ошибка \ensuremath{\varepsilon}\textsubscript{N}, снизу — TV\textsuperscript{+} со знаком. Обозначение «ост.» означает, что расчёт прервался до момента вывода; рядом приведено время последнего принятого слоя. Для всех сочетаний число замен равно нулю. Тест 5 рассматривается отдельно от критерия допустимости по TV\textsuperscript{+}.
+
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица А2. Все заданные CFL}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedleft\arraybackslash}p{\dimexpr0.130000\linewidth-3.9000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.190000\linewidth-5.7000pt\relax}@{}}
+\toprule
+\textbf{CFL} & \textbf{Торо 1} & \textbf{Торо 2} & \textbf{Торо 3} & \textbf{Торо 4} & \textbf{Торо 5} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{CFL} & \textbf{Торо 1} & \textbf{Торо 2} & \textbf{Торо 3} & \textbf{Торо 4} & \textbf{Торо 5} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+0,3 & 0,001312\newline{}+0,002672 & 0,006294\newline{}+0,02475 & 0,04526\newline{}+0,01412 & 0,04262\newline{}+0,005148 & 0,1479\newline{}+1,488 \\
+0,4 & 0,001343\newline{}+0,007483 & 0,009646\newline{}+0,02484 & 0,04165\newline{}+0,03172 & 0,03899\newline{}+0,02347 & 0,1372\newline{}+1,764 \\
+0,5 & 0,001583\newline{}+0,04383 & 0,01328\newline{}+0,02498 & 0,0384\newline{}+0,1012 & 0,03573\newline{}+0,1038 & 0,1266\newline{}+2,085 \\
+0,55 & 0,00197\newline{}+0,1178 & 0,01501\newline{}+0,0252 & 0,03691\newline{}+0,2058 & 0,03421\newline{}+0,176 & 0,1217\newline{}+2,246 \\
+0,6 & 0,002356\newline{}+0,2037 & 0,01697\newline{}+0,0253 & 0,03562\newline{}+0,3598 & 0,03289\newline{}+0,3388 & 0,1173\newline{}+2,505 \\
+0,65 & 0,002808\newline{}+0,3335 & 0,01881\newline{}+0,02561 & 0,03438\newline{}+0,5237 & 0,03163\newline{}+0,525 & 0,1143\newline{}+3,796 \\
+0,7 & 0,003943\newline{}+0,622 & 0,02083\newline{}+0,0261 & 0,03702\newline{}+1,929 & 0,03365\newline{}+1,723 & 0,1065\newline{}+5,875 \\
+0,75 & 0,005462\newline{}+0,9383 & 0,0317\newline{}+0,03745 & 0,04203\newline{}+3,854 & 0,03773\newline{}+3,845 & 0,105\newline{}+5,801 \\
+0,8 & 0,007429\newline{}+1,43 & 0,06116\newline{}+0,08178 & 0,05055\newline{}+5,243 & 0,04805\newline{}+6,127 & 0,1028\newline{}+4,861 \\
+0,9 & 0,01008\newline{}+1,214 & ост.\newline{}t = 0,004093 & 0,1522\newline{}+12,51 & 0,1183\newline{}+14,3 & 0,09346\newline{}+9,213 \\
+1,0 & ост.\newline{}t = 0,1241 & ост.\newline{}t = 0,001819 & ост.\newline{}t = 0,009752 & ост.\newline{}t = 0,0299 & 0,09646\newline{}+15,67 \\
+1,1 & ост.\newline{}t = 0,0571 & ост.\newline{}t = 0,001001 & ост.\newline{}t = 0,002846 & ост.\newline{}t = 0,009001 & 0,7604\newline{}+206,8 \\
+\end{longtable}
+\endgroup
+
+{\small Исходные значения, время остановки и диагностические сообщения \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part3/runs.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part3/\allowbreak{}runs.csv}.\par}
+
+\subsection*{\color{inkblue}А3. ГКР, N = 400}
+
+В каждой ячейке таблицы сверху указана ошибка \ensuremath{\varepsilon}\textsubscript{N}, снизу — TV\textsuperscript{+} со знаком. Обозначение «ост.» означает, что расчёт прервался до момента вывода; рядом приведено время последнего принятого слоя. Для всех сочетаний число замен равно нулю. Тест 5 рассматривается отдельно от критерия допустимости по TV\textsuperscript{+}.
+
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица А3. Все заданные CFL}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedleft\arraybackslash}p{\dimexpr0.130000\linewidth-3.9000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.170000\linewidth-5.1000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.190000\linewidth-5.7000pt\relax}@{}}
+\toprule
+\textbf{CFL} & \textbf{Торо 1} & \textbf{Торо 2} & \textbf{Торо 3} & \textbf{Торо 4} & \textbf{Торо 5} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{CFL} & \textbf{Торо 1} & \textbf{Торо 2} & \textbf{Торо 3} & \textbf{Торо 4} & \textbf{Торо 5} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+0,3 & 0,002074\newline{}+0,001723 & 0,004683\newline{}+0,02326 & 0,05422\newline{}−0,00762 & 0,05148\newline{}−0,02461 & 0,1719\newline{}+1,004 \\
+0,4 & 0,002018\newline{}+0,002467 & 0,004517\newline{}+0,02255 & 0,053\newline{}−0,00345 & 0,05026\newline{}−0,01796 & 0,1688\newline{}+1,063 \\
+0,5 & 0,001955\newline{}+0,002522 & 0,004373\newline{}+0,02166 & 0,05176\newline{}+0,0005092 & 0,04903\newline{}−0,01229 & 0,1652\newline{}+1,051 \\
+0,55 & 0,001923\newline{}+0,002848 & 0,004308\newline{}+0,02113 & 0,05111\newline{}+0,001952 & 0,04839\newline{}−0,009676 & 0,1624\newline{}+1,047 \\
+0,6 & 0,001891\newline{}+0,003438 & 0,00425\newline{}+0,02061 & 0,05048\newline{}+0,003875 & 0,04775\newline{}−0,006269 & 0,1618\newline{}+1,078 \\
+0,65 & 0,001862\newline{}+0,004609 & 0,004204\newline{}+0,02028 & 0,04983\newline{}+0,004793 & 0,04712\newline{}−0,004542 & 0,1594\newline{}+1,51 \\
+0,7 & 0,001828\newline{}+0,005263 & 0,004165\newline{}+0,02005 & 0,04917\newline{}+0,006863 & 0,04647\newline{}−0,001588 & 0,1602\newline{}+4,557 \\
+0,75 & 0,001794\newline{}+0,004857 & 0,004148\newline{}+0,01993 & 0,04854\newline{}+0,007786 & 0,04578\newline{}−0,0003622 & 0,1567\newline{}+2,691 \\
+0,8 & 0,001752\newline{}+0,005444 & 0,004166\newline{}+0,02011 & 0,04783\newline{}+0,009485 & 0,04512\newline{}+0,004672 & 0,1534\newline{}+1,057 \\
+0,9 & 0,001682\newline{}+0,007112 & 0,004277\newline{}+0,02045 & 0,04647\newline{}+0,01158 & 0,04372\newline{}+0,006971 & 0,1534\newline{}+4,467 \\
+1,0 & 0,001632\newline{}+0,01147 & 0,003708\newline{}+0,02013 & 0,04506\newline{}+0,01395 & 0,04231\newline{}+0,01025 & 0,1567\newline{}+7,838 \\
+1,1 & 0,001918\newline{}+0,1806 & 0,02675\newline{}+0,01963 & 0,04518\newline{}+0,6714 & 0,04213\newline{}+0,6031 & 0,1488\newline{}+5,051 \\
+\end{longtable}
+\endgroup
+
+{\small Исходные значения, время остановки и диагностические сообщения \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part3/runs.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part3/\allowbreak{}runs.csv}.\par}
+
+\clearpage
+
+\hypertarget{app-order}{}
+
+\pdfbookmark[1]{Приложение Б. Ошибки, порядки и замеры}{section-11}
+
+\section*{\color{inkblue}Приложение Б. Ошибки, порядки и замеры}
+
+В каждой ячейке таблицы сверху приведена ошибка \ensuremath{\varepsilon}\textsubscript{N}, а снизу — порядок p\textsubscript{N}, рассчитанный при переходе от N к 2N. В последнем столбце стоит прочерк, поскольку следующая сетка в серии отсутствует. Ошибки сравниваются в заданный момент вывода каждого теста.
+
+
+\begingroup
+\hbadness=10000
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица Б1. Торо 1}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-3.6000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.160000\linewidth-5.7600pt\relax}@{}}
+\toprule
+\textbf{Схема} & \textbf{CFL} & \textbf{100} & \textbf{200} & \textbf{400} & \textbf{800} & \textbf{1600} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Схема} & \textbf{CFL} & \textbf{100} & \textbf{200} & \textbf{400} & \textbf{800} & \textbf{1600} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Годунов & 0,45 & 0,01791\newline{}0,66 & 0,01133\newline{}0,61 & 0,007441\newline{}0,67 & 0,004668\newline{}0,62 & 0,003031\newline{}— \\
+Годунов & 0,9 & 0,01432\newline{}0,65 & 0,009112\newline{}0,59 & 0,006033\newline{}0,67 & 0,003794\newline{}0,61 & 0,002486\newline{}— \\
+ГК & 0,3 & 0,004197\newline{}1,03 & 0,002056\newline{}0,65 & 0,001312\newline{}0,84 & 0,0007336\newline{}0,58 & 0,0004923\newline{}— \\
+ГК & 0,45 & 0,003464\newline{}0,76 & 0,002043\newline{}0,54 & 0,001401\newline{}0,69 & 0,0008706\newline{}0,27 & 0,0007233\newline{}— \\
+ГКР & 0,45 & 0,006019\newline{}0,89 & 0,003247\newline{}0,71 & 0,001989\newline{}0,87 & 0,001086\newline{}0,65 & 0,0006915\newline{}— \\
+ГКР & 0,9 & 0,004954\newline{}0,87 & 0,002711\newline{}0,69 & 0,001682\newline{}0,85 & 0,0009303\newline{}0,64 & 0,000598\newline{}— \\
+\end{longtable}
+\endgroup
+
+\begingroup
+\hbadness=10000
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица Б2. Торо 2}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-3.6000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.160000\linewidth-5.7600pt\relax}@{}}
+\toprule
+\textbf{Схема} & \textbf{CFL} & \textbf{100} & \textbf{200} & \textbf{400} & \textbf{800} & \textbf{1600} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Схема} & \textbf{CFL} & \textbf{100} & \textbf{200} & \textbf{400} & \textbf{800} & \textbf{1600} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Годунов & 0,45 & 0,03305\newline{}0,56 & 0,02247\newline{}0,58 & 0,01503\newline{}0,61 & 0,009815\newline{}0,66 & 0,006231\newline{}— \\
+Годунов & 0,9 & 0,01644\newline{}0,60 & 0,01087\newline{}0,62 & 0,00706\newline{}0,66 & 0,00448\newline{}0,69 & 0,002781\newline{}— \\
+ГК & 0,3 & 0,006966\newline{}−0,06 & 0,007247\newline{}0,20 & 0,006294\newline{}0,35 & 0,004925\newline{}0,46 & 0,003591\newline{}— \\
+ГК & 0,45 & 0,01317\newline{}−0,05 & 0,0136\newline{}0,25 & 0,0114\newline{}0,39 & 0,008683\newline{}0,51 & 0,006103\newline{}— \\
+ГКР & 0,45 & 0,01367\newline{}0,78 & 0,007977\newline{}0,84 & 0,004442\newline{}0,87 & 0,002425\newline{}0,79 & 0,001405\newline{}— \\
+ГКР & 0,9 & 0,01353\newline{}0,79 & 0,007853\newline{}0,88 & 0,004277\newline{}0,88 & 0,002321\newline{}0,73 & 0,001403\newline{}— \\
+\end{longtable}
+\endgroup
+
+\begingroup
+\hbadness=10000
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица Б3. Торо 3}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-3.6000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.160000\linewidth-5.7600pt\relax}@{}}
+\toprule
+\textbf{Схема} & \textbf{CFL} & \textbf{100} & \textbf{200} & \textbf{400} & \textbf{800} & \textbf{1600} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Схема} & \textbf{CFL} & \textbf{100} & \textbf{200} & \textbf{400} & \textbf{800} & \textbf{1600} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Годунов & 0,45 & 0,2163\newline{}0,33 & 0,1724\newline{}0,52 & 0,1204\newline{}0,57 & 0,08087\newline{}0,57 & 0,0546\newline{}— \\
+Годунов & 0,9 & 0,1908\newline{}0,34 & 0,1511\newline{}0,54 & 0,1039\newline{}0,57 & 0,07002\newline{}0,56 & 0,04751\newline{}— \\
+ГК & 0,3 & 0,1231\newline{}0,58 & 0,08233\newline{}0,86 & 0,04526\newline{}0,84 & 0,02531\newline{}0,86 & 0,01395\newline{}— \\
+ГК & 0,45 & 0,1131\newline{}0,61 & 0,07428\newline{}0,89 & 0,03998\newline{}0,88 & 0,02168\newline{}0,93 & 0,01141\newline{}— \\
+ГКР & 0,45 & 0,1316\newline{}0,53 & 0,09089\newline{}0,80 & 0,05239\newline{}0,76 & 0,03103\newline{}0,75 & 0,01851\newline{}— \\
+ГКР & 0,9 & 0,1155\newline{}0,53 & 0,08024\newline{}0,79 & 0,04647\newline{}0,75 & 0,02767\newline{}0,74 & 0,01657\newline{}— \\
+\end{longtable}
+\endgroup
+
+\begingroup
+\hbadness=10000
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица Б4. Торо 4}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-3.6000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.160000\linewidth-5.7600pt\relax}@{}}
+\toprule
+\textbf{Схема} & \textbf{CFL} & \textbf{100} & \textbf{200} & \textbf{400} & \textbf{800} & \textbf{1600} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Схема} & \textbf{CFL} & \textbf{100} & \textbf{200} & \textbf{400} & \textbf{800} & \textbf{1600} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Годунов & 0,45 & 0,2106\newline{}0,37 & 0,1629\newline{}0,51 & 0,1146\newline{}0,58 & 0,07665\newline{}0,52 & 0,05346\newline{}— \\
+Годунов & 0,9 & 0,1868\newline{}0,40 & 0,1416\newline{}0,52 & 0,09883\newline{}0,58 & 0,06601\newline{}0,50 & 0,04659\newline{}— \\
+ГК & 0,3 & 0,122\newline{}0,67 & 0,07679\newline{}0,85 & 0,04262\newline{}0,84 & 0,02377\newline{}0,72 & 0,0144\newline{}— \\
+ГК & 0,45 & 0,1124\newline{}0,70 & 0,06913\newline{}0,89 & 0,03723\newline{}0,87 & 0,0204\newline{}0,77 & 0,01192\newline{}— \\
+ГКР & 0,45 & 0,1306\newline{}0,63 & 0,08457\newline{}0,77 & 0,04964\newline{}0,78 & 0,02899\newline{}0,62 & 0,01881\newline{}— \\
+ГКР & 0,9 & 0,1159\newline{}0,65 & 0,07366\newline{}0,75 & 0,04372\newline{}0,77 & 0,02555\newline{}0,59 & 0,01692\newline{}— \\
+\end{longtable}
+\endgroup
+
+\begingroup
+\hbadness=10000
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица Б5. Торо 5}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.180000\linewidth-6.4800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-3.6000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.160000\linewidth-5.7600pt\relax}@{}}
+\toprule
+\textbf{Схема} & \textbf{CFL} & \textbf{100} & \textbf{200} & \textbf{400} & \textbf{800} & \textbf{1600} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Схема} & \textbf{CFL} & \textbf{100} & \textbf{200} & \textbf{400} & \textbf{800} & \textbf{1600} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Годунов & 0,45 & 0,9153\newline{}0,57 & 0,6186\newline{}0,60 & 0,4088\newline{}0,53 & 0,2832\newline{}0,57 & 0,1913\newline{}— \\
+Годунов & 0,9 & 0,7862\newline{}0,54 & 0,5408\newline{}0,58 & 0,3613\newline{}0,50 & 0,2546\newline{}0,55 & 0,1735\newline{}— \\
+ГК & 0,3 & 0,4181\newline{}0,66 & 0,2651\newline{}0,84 & 0,1479\newline{}0,60 & 0,09727\newline{}0,83 & 0,05482\newline{}— \\
+ГК & 0,45 & 0,3752\newline{}0,68 & 0,2342\newline{}0,88 & 0,1274\newline{}0,60 & 0,0839\newline{}0,81 & 0,0477\newline{}— \\
+ГКР & 0,45 & 0,4438\newline{}0,65 & 0,2824\newline{}0,77 & 0,1656\newline{}0,58 & 0,1108\newline{}0,73 & 0,06694\newline{}— \\
+ГКР & 0,9 & 0,3869\newline{}0,59 & 0,257\newline{}0,74 & 0,1534\newline{}0,53 & 0,1065\newline{}0,65 & 0,06794\newline{}— \\
+\end{longtable}
+\endgroup
+
+{\small Ошибки Торо и вычисленные порядки \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part4/toro.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part4/\allowbreak{}toro.csv} и \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part4/orders.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part4/\allowbreak{}orders.csv}.\par}
+
+\begin{landscape}
+
+\subsection*{\color{inkblue}Б6. Гладкая волна}
+
+В таблице для каждой сетки сверху указана ошибка \ensuremath{\varepsilon}\textsubscript{N}, снизу — порядок p\textsubscript{N} при переходе к следующей сетке. Если расчёт остановился, вместо ошибки указано время последнего принятого слоя.
+
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица Б6. Полный периодический тест}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.150000\linewidth-7.2000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.080000\linewidth-3.8400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.105000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.105000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.105000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.105000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.105000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.105000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-6.7200pt\relax}@{}}
+\toprule
+\textbf{Схема} & \textbf{CFL} & \textbf{25} & \textbf{50} & \textbf{100} & \textbf{200} & \textbf{400} & \textbf{800} & \textbf{1600} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Схема} & \textbf{CFL} & \textbf{25} & \textbf{50} & \textbf{100} & \textbf{200} & \textbf{400} & \textbf{800} & \textbf{1600} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Годунов & 0,3 & 0,06309\newline{}0,77 & 0,03699\newline{}0,88 & 0,02009\newline{}0,94 & 0,01048\newline{}0,97 & 0,005355\newline{}0,98 & 0,002706\newline{}0,99 & 0,001361\newline{}— \\
+Годунов & 0,5 & 0,05854\newline{}0,79 & 0,03385\newline{}0,89 & 0,01825\newline{}0,94 & 0,009483\newline{}0,97 & 0,004835\newline{}0,99 & 0,002441\newline{}0,99 & 0,001227\newline{}— \\
+Годунов & 0,9 & 0,04851\newline{}0,83 & 0,02725\newline{}0,91 & 0,01447\newline{}0,96 & 0,007461\newline{}0,98 & 0,003789\newline{}0,99 & 0,001909\newline{}0,99 & 0,0009584\newline{}— \\
+ГК & 0,3 & 0,01601\newline{}0,87 & 0,008743\newline{}1,22 & 0,003764\newline{}1,12 & 0,001737\newline{}1,06 & 0,0008343\newline{}1,03 & 0,0004097\newline{}1,01 & 0,0002035\newline{}— \\
+ГК & 0,5 & 0,01983\newline{}0,77 & 0,0116\newline{}1,06 & 0,005584\newline{}1,03 & 0,00274\newline{}1,01 & 0,001363\newline{}1,01 & 0,0006783\newline{}1,00 & 0,0003386\newline{}— \\
+ГК & 0,9 & 0,03421\newline{}0,82 & 0,01937\newline{}0,98 & 0,00983\newline{}0,99 & 0,004944\newline{}— & ост.\newline{}0,6695 & ост.\newline{}0,3429 & ост.\newline{}0,1602 \\
+ГКР & 0,3 & 0,01406\newline{}1,34 & 0,005544\newline{}1,81 & 0,001581\newline{}1,86 & 0,0004349\newline{}1,89 & 0,0001176\newline{}1,91 & 3,125×10\textsuperscript{−5}\newline{}1,94 & 8,169×10\textsuperscript{−6}\newline{}— \\
+ГКР & 0,5 & 0,01316\newline{}1,39 & 0,005023\newline{}1,82 & 0,001425\newline{}1,87 & 0,0003908\newline{}1,88 & 0,000106\newline{}1,92 & 2,809×10\textsuperscript{−5}\newline{}1,94 & 7,340×10\textsuperscript{−6}\newline{}— \\
+ГКР & 0,9 & 0,01133\newline{}1,52 & 0,003942\newline{}1,82 & 0,001116\newline{}1,87 & 0,000305\newline{}1,88 & 8,272×10\textsuperscript{−5}\newline{}1,92 & 2,186×10\textsuperscript{−5}\newline{}1,94 & 5,702×10\textsuperscript{−6}\newline{}— \\
+\end{longtable}
+\endgroup
+
+{\small Данные о максимальных отклонениях u и p, числе шагов и времени разрушения \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/output/hw15a_part4/entropy.csv}}{output/\allowbreak{}hw15a\_\allowbreak{}part4/\allowbreak{}entropy.csv}.\par}
+
+\end{landscape}
+
+\subsection*{\color{inkblue}Б7. Время и ошибка на всех сетках}
+
+В каждой ячейке сверху указана медиана времени трёх запусков в секундах, снизу — ошибка \ensuremath{\varepsilon}\textsubscript{N}. Для Годунова и ГКР использовано CFL = 1,0, для ГК — CFL = 0,4.
+
+
+\begingroup
+\hbadness=10000
+\small
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица Б7. Результаты замеров}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.220000\linewidth-5.2800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.100000\linewidth-2.4000pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.230000\linewidth-5.5200pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.220000\linewidth-5.2800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.230000\linewidth-5.5200pt\relax}@{}}
+\toprule
+\textbf{Задача} & \textbf{N} & \textbf{Годунов} & \textbf{ГК} & \textbf{ГКР} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Задача} & \textbf{N} & \textbf{Годунов} & \textbf{ГК} & \textbf{ГКР} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+Сод & 100 & 0,0039\newline{}0,013448 & 0,0076\newline{}0,0035906 & 0,0036\newline{}0,0048219 \\
+Сод & 200 & 0,0064\newline{}0,0086085 & 0,0152\newline{}0,0019719 & 0,0066\newline{}0,002629 \\
+Сод & 400 & 0,0400\newline{}0,0056951 & 0,1040\newline{}0,0013427 & 0,0533\newline{}0,0016323 \\
+Сод & 800 & 0,1667\newline{}0,0035911 & 0,3678\newline{}0,00078992 & 0,1830\newline{}0,00089966 \\
+Сод & 1600 & 0,9710\newline{}0,0023623 & 1,4099\newline{}0,00063623 & 0,4570\newline{}0,00058765 \\
+Сод & 3200 & 3,5345\newline{}0,0015045 & 8,5162\newline{}0,00047963 & 3,7633\newline{}0,00034401 \\
+Волна & 100 & 0,0068\newline{}0,013513 & 0,0193\newline{}0,0046408 & 0,0081\newline{}0,0010401 \\
+Волна & 200 & 0,0300\newline{}0,0069518 & 0,0767\newline{}0,0022312 & 0,0316\newline{}0,00028385 \\
+Волна & 400 & 0,2027\newline{}0,0035264 & 0,5996\newline{}0,0010946 & 0,2174\newline{}7,6847×10\textsuperscript{−5} \\
+Волна & 800 & 1,0725\newline{}0,0017761 & 1,9143\newline{}0,00054333 & 0,9597\newline{}2,0309×10\textsuperscript{−5} \\
+Волна & 1600 & 1,9058\newline{}0,0008913 & 7,1382\newline{}0,00027092 & 1,9580\newline{}5,2916×10\textsuperscript{−6} \\
+Волна & 3200 & 16,1537\newline{}0,00044647 & 39,4508\newline{}0,00013533 & 18,4711\newline{}1,3670×10\textsuperscript{−6} \\
+\end{longtable}
+\endgroup
+
+{\small В таблице 7б эти данные сопоставлены по времени достижения заданной точности. Схема более высокого порядка может потребовать меньше ячеек и шагов, поэтому её общий расчёт иногда оказывается быстрее, даже если отдельный шаг требует больше работы.\par}
+
+\hypertarget{app-warm}{}
+
+\pdfbookmark[1]{Приложение В. Контроль старта на точных средних}{section-12}
+
+\section*{\color{inkblue}Приложение В. Контроль старта на точных средних}
+
+Этот контроль позволяет оценить роль начальных шагов. Для того же теста, N = 200, CFL = 0,45 и конечного времени t\textsubscript{out} численная схема запускается в один из трёх моментов: t\textsubscript{0} = 0, 0,1t\textsubscript{out} или 0,25t\textsubscript{out}. При t\textsubscript{0} > 0 состояние W берётся из точного решения на луче S = (x − x\textsubscript{0})/t\textsubscript{0}, переводится в Q и усредняется по ячейке. При интегрировании ячейка разделяется по положениям точных волн, а на каждом участке берутся 32 средние точки.
+
+
+Полученные средние Q передаются в evolve, которая продолжает расчёт на время t\textsubscript{out} − t\textsubscript{0}. Итоговый профиль сравнивается с точным решением в один и тот же абсолютный момент t\textsubscript{out}. В тесте Торо 2 такой старт заметно уменьшает перегрев. В тестах Торо 3 и 4 после него сохраняется колебательный след.
+
+
+\begingroup
+\hbadness=10000
+\footnotesize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.18}
+\par\medskip\noindent\textbf{Таблица В1. Три момента старта}\par\nobreak\vspace{2pt}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{\dimexpr0.100000\linewidth-3.6000pt\relax}>{\raggedright\arraybackslash}p{\dimexpr0.160000\linewidth-5.7600pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.130000\linewidth-4.6800pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.160000\linewidth-5.7600pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.160000\linewidth-5.7600pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.140000\linewidth-5.0400pt\relax}>{\raggedleft\arraybackslash}p{\dimexpr0.150000\linewidth-5.4000pt\relax}@{}}
+\toprule
+\textbf{Торо} & \textbf{Схема} & \textbf{t\textsubscript{0}/t\textsubscript{out}} & \textbf{\ensuremath{\varepsilon}\textsubscript{200}} & \textbf{TV\textsuperscript{+}} & \textbf{e у центра} & \textbf{Размах p} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Торо} & \textbf{Схема} & \textbf{t\textsubscript{0}/t\textsubscript{out}} & \textbf{\ensuremath{\varepsilon}\textsubscript{200}} & \textbf{TV\textsuperscript{+}} & \textbf{e у центра} & \textbf{Размах p} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+2 & Годунов & 0 & 0,022472 & +0,018528 & 0,89358 & 0,0001973 \\
+2 & Годунов & 0,1 & 0,016966 & +0,012768 & 0,22388 & 0,00024266 \\
+2 & Годунов & 0,25 & 0,01227 & +0,0032797 & 0,21558 & 0,00011995 \\
+2 & ГКР & 0 & 0,0079767 & +0,018313 & 0,74202 & 3,8810×10\textsuperscript{−5} \\
+2 & ГКР & 0,1 & 0,004362 & +0,0047813 & 0,22418 & 0,00011208 \\
+2 & ГКР & 0,25 & 0,0026601 & +0,00073131 & 0,2168 & 2,1672×10\textsuperscript{−5} \\
+3 & ГК & 0 & 0,074278 & −0,24057 & — & 7,6011 \\
+3 & ГК & 0,1 & 0,075065 & −0,21893 & — & 17,764 \\
+3 & ГК & 0,25 & 0,072458 & −0,28622 & — & 15,327 \\
+4 & ГК & 0 & 0,069132 & −0,34014 & — & 0,81271 \\
+4 & ГК & 0,1 & 0,07 & −0,31439 & — & 1,5293 \\
+4 & ГК & 0,25 & 0,067292 & −0,3779 & — & 1,6857 \\
+5 & ГК & 0 & 0,2342 & +1,6669 & — & 28,821 \\
+5 & ГК & 0,1 & 0,23024 & +1,691 & — & 27,548 \\
+5 & ГК & 0,25 & 0,23483 & +1,3691 & — & 26,458 \\
+\end{longtable}
+\endgroup
+
+{\small Использованы \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/src/exact_riemann_solver.cpp#L3-L14}}{solve\_\allowbreak{}riemann}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/src/sample_solution.cpp#L28-L47}}{sample\_\allowbreak{}solution}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/src/euler.cpp#L23-L32}}{to\_\allowbreak{}conservative}, \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/include/finite_volume.hpp#L48-L51}}{evolve} и \href{\detokenize{https://github.com/menataoff/riemann-solver/blob/4dbcdd455f4e7943494d7ba831afba7538e8c169/src/artifact_metrics.cpp#L20-L67}}{measure\_\allowbreak{}artifacts}.\par}
+
+\end{document}

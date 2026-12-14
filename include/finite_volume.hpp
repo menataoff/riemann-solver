@@ -1,5 +1,6 @@
 #pragma once
 
+#include "grid_options.hpp"
 #include "grid_scheme.hpp"
 #include "riemann_flux_solver.hpp"
 
@@ -12,8 +13,10 @@ struct Grid1D {
     double x_min;
     double dx;
     std::vector<ConservativeState> cells; // Только физические ячейки, слева направо.
+    std::vector<double> faces{}; // Координаты граней, если профиль получен на неравномерной сетке.
 
-    double face_x(std::size_t face) const { return x_min + face * dx; }
+    double face_x(std::size_t face) const { return faces.empty() ? x_min + face * dx : faces[face]; }
+    double cell_width(std::size_t cell) const { return faces.empty() ? dx : faces[cell + 1] - faces[cell]; }
 };
 
 Grid1D make_riemann_grid(int cell_count, double x_min, double x_max, double discontinuity,
@@ -48,4 +51,8 @@ enum class GridBoundary { Transmissive, Periodic };
 RunStatistics evolve(Grid1D& grid, const GridScheme& scheme, const RiemannFluxSolver& solver,
                      double gamma, double cfl, double output_time,
                      GridBoundary boundary = GridBoundary::Transmissive,
+                     const StepObserver& observer = {});
+
+RunStatistics evolve(Grid1D& grid, const GridScheme& scheme, const RiemannFluxSolver& solver,
+                     double gamma, double cfl, double output_time, const GridOptions& options,
                      const StepObserver& observer = {});

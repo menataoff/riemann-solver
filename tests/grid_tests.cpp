@@ -1,4 +1,5 @@
 #include "config.hpp"
+#include "cross_scheme.hpp"
 #include "density_error.hpp"
 #include "euler.hpp"
 #include "finite_volume.hpp"
@@ -10,6 +11,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace {
 
@@ -88,6 +90,162 @@ void check_periodic_contact(const GridScheme& scheme, const RiemannFluxSolver& s
     evolve(grid, scheme, solver, gamma_gas, 0.45, 0.01, GridBoundary::Periodic);
     near(grid.cells.front().rho, 1.04, "periodic inflow");
     near(grid.cells[2].rho, 1.96, "periodic internal contact");
+}
+
+void check_boundary_fluxes(const GridScheme& scheme, const RiemannFluxSolver& solver) {
+    const PrimitiveState initial{1, 0, 1};
+    const double dt = 0.01;
+    const auto check_step = [&](const GridOptions& options, const PrimitiveState& left, const PrimitiveState& right) {
+        auto grid = make_riemann_grid(1, 0, 1, 0.5, initial, initial, gamma_gas);
+        const auto expected = update_by_flux(grid.cells.front(), euler_flux(left, gamma_gas),
+                                              euler_flux(right, gamma_gas), dt);
+        const auto stats = evolve(grid, scheme, solver, gamma_gas, 0.4, dt, options);
+        require(stats.steps == 1, "one step with independent boundary conditions");
+        near(grid.cells.front().rho, expected.rho, "boundary mass balance");
+        near(grid.cells.front().momentum, expected.momentum, "boundary momentum balance");
+        near(grid.cells.front().energy, expected.energy, "boundary energy balance");
+    };
+
+    GridOptions options;
+    options.left = {BoundaryType::Dirichlet, {1, 0.25, 1.2}};
+    options.right = {BoundaryType::Neumann, {0, -0.8, 0.4}};
+    check_step(options, {1, 0.25, 1.2}, {1, -0.4, 1.2});
+
+    options.left = {BoundaryType::Neumann, {0, 0.5, -0.4}};
+    options.right = {BoundaryType::Robin, {2, -2, 3}, 2, 1};
+    check_step(options, {1, 0.25, 0.8}, {1, -0.5, 1.25});
+
+    options.right.beta = -1;
+    auto grid = make_riemann_grid(1, 0, 1, 0.5, initial, initial, gamma_gas);
+    try {
+        evolve(grid, scheme, solver, gamma_gas, 0.4, dt, options);
+        throw std::runtime_error("singular Robin condition was accepted");
+    } catch (const EvolutionStopped& error) {
+        require(error.statistics.steps == 0 && std::string(error.what()).find("singular Robin") != std::string::npos,
+                "invalid Robin condition needs a boundary error before any update");
+    }
+}
+
+void check_viscosity(const GridScheme& scheme, const RiemannFluxSolver& solver) {
+    const PrimitiveState left{1, 0.6, 1}, right{1, -0.2, 1};
+    const double dt = 0.01;
+    GridOptions options;
+    options.viscosity = {true, 0.2, 2.0};
+    auto inviscid = make_riemann_grid(2, 0, 1, 0.5, left, right, gamma_gas);
+    auto viscous = inviscid;
+    evolve(inviscid, scheme, solver, gamma_gas, 0.45, dt);
+    const auto stats = evolve(viscous, scheme, solver, gamma_gas, 0.45, dt, options);
+    require(stats.steps == 1, "one short step with viscosity");
+    // Сжимающая грань в центре добавляет одинаковые потоки с разными знаками.
+    const double q = 0.8 * (0.2 * std::sqrt(gamma_gas) + 2.0 * 0.8);
+    const double impulse = dt / viscous.dx * q;
+    for (std::size_t i = 0; i < 2; ++i) {
+        const double sign = i == 0 ? -1.0 : 1.0;
+        near(viscous.cells[i].rho, inviscid.cells[i].rho, "viscosity has no mass flux");
+        near(viscous.cells[i].momentum, inviscid.cells[i].momentum + sign * impulse, "viscous impulse");
+        near(viscous.cells[i].energy, inviscid.cells[i].energy + sign * impulse * 0.2, "viscous work");
+    }
+
+    auto expansion = make_riemann_grid(2, 0, 1, 0.5, right, left, gamma_gas);
+    auto plain = expansion;
+    evolve(plain, scheme, solver, gamma_gas, 0.45, dt);
+    evolve(expansion, scheme, solver, gamma_gas, 0.45, dt, options);
+    for (std::size_t i = 0; i < 2; ++i) {
+        near(expansion.cells[i].momentum, plain.cells[i].momentum, "viscosity in expansion");
+        near(expansion.cells[i].energy, plain.cells[i].energy, "viscous work in expansion");
+    }
+
+    auto short_step = make_riemann_grid(2, 0, 1, 0.5, left, right, gamma_gas);
+    auto long_step = short_step;
+    const auto with_viscosity = evolve(short_step, scheme, solver, gamma_gas, 0.45, 0.08, options);
+    const auto without = evolve(long_step, scheme, solver, gamma_gas, 0.45, 0.08);
+    require(without.steps == 1 && with_viscosity.steps > 1, "viscosity lowers the explicit time step");
+
+    options.left = options.right = {BoundaryType::Dirichlet, {1, 0, 1}};
+    auto closed = make_riemann_grid(1, 0, 1, 0.5, left, left, gamma_gas);
+    const auto initial = closed.cells.front();
+    evolve(closed, scheme, solver, gamma_gas, 0.45, dt, options);
+    // У правой стенки скорость падает с 0.6 до 0 за половину ячейки.
+    const double wall_pressure = 1.2 * (0.2 * std::sqrt(gamma_gas) + 2.0 * 1.2);
+    near(closed.cells.front().momentum, initial.momentum - dt * wall_pressure, "viscous stress at a wall");
+    near(closed.cells.front().energy, initial.energy, "stationary wall does no viscous work");
+}
+
+void check_cross_translation() {
+    // Почти все ячейки меняют положение, хотя состояние внутри них постоянно.
+    const PrimitiveState w{1.25, 0.6, 0.8};
+    const auto initial = make_riemann_grid(8, 0, 1, 0.4, w, w, gamma_gas);
+    auto grid = make_cross_grid(initial, gamma_gas);
+    GridOptions options;
+    options.viscosity.enabled = true;
+    options.left.type = options.right.type = BoundaryType::Periodic;
+    const double t = 0.19;
+    const auto run = evolve_cross(grid, gamma_gas, 0.4, t, options);
+    require(run.time == t && run.steps > 1, "cross reaches the requested time with several steps");
+    const auto profile = cross_profile(grid, gamma_gas);
+    for (std::size_t i = 0; i < grid.nodes.size(); ++i) {
+        near(grid.nodes[i], initial.face_x(i) + t * w.u, "cross translates the period");
+        near(grid.velocity[i], w.u, "constant cross velocity");
+    }
+    for (std::size_t i = 0; i < grid.cells.size(); ++i) {
+        const auto actual = to_primitive(profile.cells[i], gamma_gas);
+        near(actual.rho, w.rho, "cross preserves constant density");
+        near(actual.p, w.p, "cross preserves constant pressure");
+        near(profile.cell_width(i) * actual.rho, grid.cells[i].mass, "fixed mass of a material cell");
+    }
+}
+
+void check_cross_boundaries() {
+    const PrimitiveState w{1, 0, 1};
+    const auto initial = make_riemann_grid(2, 0, 1, 0.5, w, w, gamma_gas);
+    const double dt = 0.01;
+    GridOptions options;
+    options.left = {BoundaryType::Neumann, {0, 0, -0.4}, 0, 0, BoundaryField::Pressure};
+    options.right = {BoundaryType::Robin, {0, 0, 0.8}, 2, 1, BoundaryField::Pressure};
+    auto grid = make_cross_grid(initial, gamma_gas);
+    require(evolve_cross(grid, gamma_gas, 0.4, dt, options).steps == 1, "cross pressure boundary step");
+    // Внешние давления 0.9 и 0.8. Масса каждого крайнего узла равна 0.25.
+    near(grid.nodes.front(), -0.5 * dt * dt * 0.4, "left pressure pushes outward with half-cell mass");
+    near(grid.nodes.back(), 1.0 + 0.5 * dt * dt * 0.8, "right pressure pushes outward with half-cell mass");
+
+    options.left = {BoundaryType::Neumann, {0, -0.2, 0}, 0, 0, BoundaryField::Velocity};
+    options.right = {BoundaryType::Robin, {0, 0.4, 0}, 2, 1, BoundaryField::Velocity};
+    grid = make_cross_grid(initial, gamma_gas);
+    evolve_cross(grid, gamma_gas, 0.4, dt, options);
+    const double left_gradient = (grid.velocity[0] - grid.velocity[1]) / (grid.nodes[1] - grid.nodes[0]);
+    const double right_gradient = (grid.velocity[2] - grid.velocity[1]) / (grid.nodes[2] - grid.nodes[1]);
+    near(left_gradient, -0.2, "cross velocity derivative uses the left outward normal");
+    near(2 * grid.velocity[2] + right_gradient, 0.4, "cross Robin condition at the moving right edge");
+}
+
+void check_cross_viscous_work() {
+    const PrimitiveState w{1, 0, 1};
+    const auto initial = make_riemann_grid(1, 0, 1, 0.5, w, w, gamma_gas);
+    const double dt = 0.01;
+    GridOptions options;
+    options.left = {BoundaryType::Dirichlet, {0, 0.2, 0}, 0, 0, BoundaryField::Velocity};
+    options.right = {BoundaryType::Dirichlet, {0, -0.2, 0}, 0, 0, BoundaryField::Velocity};
+    auto plain = make_cross_grid(initial, gamma_gas);
+    auto viscous = plain;
+    evolve_cross(plain, gamma_gas, 0.4, dt, options);
+    options.viscosity = {true, 0.3, 2.0};
+    evolve_cross(viscous, gamma_gas, 0.4, dt, options);
+    near(viscous.nodes.front(), 0.2 * dt, "left piston displacement");
+    near(viscous.nodes.back(), 1.0 - 0.2 * dt, "right piston displacement");
+    const double q = 0.4 * (0.3 * std::sqrt(gamma_gas) + 2.0 * 0.4);
+    const double delta_volume = -0.4 * dt;
+    const double denominator = 1.0 + 0.5 * (gamma_gas - 1.0) * delta_volume / (1.0 + delta_volume);
+    near(viscous.cells.front().internal_energy - plain.cells.front().internal_energy,
+         -q * delta_volume / denominator, "viscosity heats a compressed material cell");
+
+    std::swap(options.left, options.right);
+    auto expanding = make_cross_grid(initial, gamma_gas);
+    plain = expanding;
+    evolve_cross(expanding, gamma_gas, 0.4, dt, options);
+    options.viscosity.enabled = false;
+    evolve_cross(plain, gamma_gas, 0.4, dt, options);
+    near(expanding.cells.front().internal_energy, plain.cells.front().internal_energy,
+         "viscosity leaves a rarefying cell unchanged");
 }
 
 void check_kolgan(const RiemannFluxSolver& solver) {
@@ -223,6 +381,11 @@ int main() {
         check_observer(*scheme, *solver);
         check_cut_cell();
         check_periodic_contact(*scheme, *solver);
+        check_boundary_fluxes(*scheme, *solver);
+        check_viscosity(*scheme, *solver);
+        check_cross_translation();
+        check_cross_boundaries();
+        check_cross_viscous_work();
         check_kolgan(*solver);
         check_rodionov(*solver);
         check_density_comparison();

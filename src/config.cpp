@@ -37,23 +37,83 @@ std::string required(const std::map<std::string, std::string>& values, const std
     return it->second;
 }
 
+PrimitiveState components(const std::map<std::string, std::string>& values, const std::string& prefix) {
+    return {number(values, prefix + ".rho"), number(values, prefix + ".u"), number(values, prefix + ".p")};
+}
+
 PrimitiveState state(const std::map<std::string, std::string>& values, const std::string& prefix) {
-    PrimitiveState result{number(values, prefix + ".rho"),
-                          number(values, prefix + ".u"),
-                          number(values, prefix + ".p")};
+    const auto result = components(values, prefix);
     if (result.rho <= 0.0 || result.p <= 0.0) {
         throw std::runtime_error(prefix + ": rho and p must be positive");
     }
     return result;
 }
 
-BoundaryCondition boundary(const std::map<std::string, std::string>& values, const std::string& prefix) {
+BoundaryCondition boundary(const std::map<std::string, std::string>& values, const std::string& prefix,
+                            bool cross) {
     BoundaryCondition result;
-    result.type = required(values, prefix + ".type");
-    if (result.type == "fixed") {
-        result.fixed_state = state(values, prefix);
-    } else if (result.type != "transmissive") {
-        throw std::runtime_error(prefix + ".type must be transmissive or fixed");
+    const auto type = required(values, prefix + ".type");
+    if (type == "fixed" || type == "dirichlet") {
+        result.type = BoundaryType::Dirichlet;
+    } else if (type == "neumann") {
+        result.type = BoundaryType::Neumann;
+    } else if (type == "robin") {
+        result.type = BoundaryType::Robin;
+        result.alpha = number(values, prefix + ".alpha");
+        result.beta = number(values, prefix + ".beta");
+        if (result.alpha == 0.0 && result.beta == 0.0) {
+            throw std::runtime_error(prefix + ": alpha and beta cannot both be zero");
+        }
+    } else if (type == "periodic") {
+        result.type = BoundaryType::Periodic;
+    } else if (type != "transmissive") {
+        throw std::runtime_error(prefix + ".type must be transmissive, dirichlet (fixed), neumann, robin or periodic");
+    }
+    if (result.type != BoundaryType::Robin
+        && (values.count(prefix + ".alpha") || values.count(prefix + ".beta"))) {
+        throw std::runtime_error(prefix + ": alpha and beta are only used with robin");
+    }
+    if (result.type == BoundaryType::Periodic
+        && (values.count(prefix + ".rho") || values.count(prefix + ".u") || values.count(prefix + ".p"))) {
+        throw std::runtime_error(prefix + ": rho, u and p are not used with periodic");
+    }
+    if (result.type == BoundaryType::Transmissive || result.type == BoundaryType::Periodic) return result;
+
+    if (cross) {
+        const bool has_velocity = values.count(prefix + ".u") != 0;
+        const bool has_pressure = values.count(prefix + ".p") != 0;
+        if (has_velocity == has_pressure || values.count(prefix + ".rho")) {
+            throw std::runtime_error(prefix + ": cross requires exactly one field, u or p");
+        }
+        if (has_velocity) {
+            result.field = BoundaryField::Velocity;
+            result.target.u = number(values, prefix + ".u");
+        } else {
+            result.field = BoundaryField::Pressure;
+            result.target.p = number(values, prefix + ".p");
+            if (result.type == BoundaryType::Dirichlet && result.target.p < 0.0) {
+                throw std::runtime_error(prefix + ".p: external pressure must be nonnegative");
+            }
+        }
+    } else {
+        result.target = result.type == BoundaryType::Dirichlet ? state(values, prefix) : components(values, prefix);
+    }
+    return result;
+}
+
+ArtificialViscosity viscosity(const std::map<std::string, std::string>& values) {
+    ArtificialViscosity result;
+    if (values.count("viscosity.enabled")) {
+        const auto enabled = required(values, "viscosity.enabled");
+        if (enabled != "true" && enabled != "false") {
+            throw std::runtime_error("viscosity.enabled must be true or false");
+        }
+        result.enabled = enabled == "true";
+    }
+    if (values.count("viscosity.linear")) result.linear = number(values, "viscosity.linear");
+    if (values.count("viscosity.quadratic")) result.quadratic = number(values, "viscosity.quadratic");
+    if (result.linear < 0.0 || result.quadratic < 0.0) {
+        throw std::runtime_error("viscosity.linear and viscosity.quadratic must be nonnegative");
     }
     return result;
 }
@@ -105,15 +165,17 @@ Config load_config(const std::string& file_name) {
 
     Config config;
     config.gamma = number(values, "gas.gamma");
-    config.solver_name = required(values, "method.solver");
     config.scheme_name = required(values, "method.scheme");
+    const bool cross = config.scheme_name == "cross";
+    if (!cross || values.count("method.solver")) config.solver_name = required(values, "method.solver");
     config.x_min = number(values, "domain.x_min");
     config.x_max = number(values, "domain.x_max");
     config.discontinuity = number(values, "domain.discontinuity");
     config.left = state(values, "initial.left");
     config.right = state(values, "initial.right");
-    config.left_boundary = boundary(values, "boundary.left");
-    config.right_boundary = boundary(values, "boundary.right");
+    config.left_boundary = boundary(values, "boundary.left", cross);
+    config.right_boundary = boundary(values, "boundary.right", cross);
+    config.viscosity = viscosity(values);
     config.output_destination = required(values, "output.destination");
     config.output_file = required(values, "output.file");
     // У точного решателя есть один луч наблюдения. Сеточная схема выводит все ячейки.
@@ -124,9 +186,16 @@ Config load_config(const std::string& file_name) {
 
     if (config.gamma <= 1.0) throw std::runtime_error("gas.gamma must be greater than 1");
     if (config.solver_name != "exact") throw std::runtime_error("method.solver: only exact is available");
-    if (config.scheme_name != "none" && config.scheme_name != "godunov"
+    if (!cross && config.scheme_name != "none" && config.scheme_name != "godunov"
         && config.scheme_name != "gk" && config.scheme_name != "gkr") {
-        throw std::runtime_error("method.scheme must be none, godunov, gk or gkr");
+        throw std::runtime_error("method.scheme must be none, godunov, gk, gkr or cross");
+    }
+    if ((config.left_boundary.type == BoundaryType::Periodic)
+        != (config.right_boundary.type == BoundaryType::Periodic)) {
+        throw std::runtime_error("periodic boundary conditions must be set on both sides");
+    }
+    if (config.scheme_name == "none" && config.viscosity.enabled) {
+        throw std::runtime_error("viscosity.enabled requires a grid scheme");
     }
     if (!(config.x_min < config.discontinuity && config.discontinuity < config.x_max)) {
         throw std::runtime_error("domain.discontinuity must lie inside the domain");
@@ -144,7 +213,10 @@ Config load_config(const std::string& file_name) {
         "initial.left.rho", "initial.left.u", "initial.left.p",
         "initial.right.rho", "initial.right.u", "initial.right.p",
         "boundary.left.type", "boundary.left.rho", "boundary.left.u", "boundary.left.p",
+        "boundary.left.alpha", "boundary.left.beta",
         "boundary.right.type", "boundary.right.rho", "boundary.right.u", "boundary.right.p",
+        "boundary.right.alpha", "boundary.right.beta",
+        "viscosity.enabled", "viscosity.linear", "viscosity.quadratic",
         "output.destination", "output.file", "output.sample_x", "output.sample_time"
     };
     if (config.scheme_name != "none") {
@@ -157,9 +229,7 @@ Config load_config(const std::string& file_name) {
         config.cell_count = static_cast<int>(count);
         config.cfl = number(values, "time.cfl");
         if (config.cfl <= 0.0) throw std::runtime_error("time.cfl must be positive");
-        if (config.left_boundary.type != "transmissive" || config.right_boundary.type != "transmissive") {
-            throw std::runtime_error("grid schemes require transmissive boundaries on both sides");
-        }
+        if (cross && config.cfl > 1.0) throw std::runtime_error("time.cfl must not exceed 1 for cross");
     }
     for (const auto& entry : values) {
         if (known_keys.count(entry.first) == 0) {

@@ -1,13 +1,8 @@
 #pragma once
 
-#include "state.hpp"
+#include "grid_options.hpp"
 
 #include <string>
-
-struct BoundaryCondition {
-    std::string type = "transmissive";
-    PrimitiveState fixed_state;
-};
 
 struct Config {
     double gamma = 1.4;
@@ -22,6 +17,7 @@ struct Config {
     PrimitiveState right;
     BoundaryCondition left_boundary;
     BoundaryCondition right_boundary;
+    ArtificialViscosity viscosity;
     std::string output_destination = "console";
     std::string output_file = "output/run.log";
     double sample_x = 0.5;

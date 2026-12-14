@@ -29,7 +29,8 @@ add_library(prac15_riemann
 )
 target_include_directories(prac15_riemann PUBLIC include)
 
-add_library(prac15_grid src/euler.cpp src/grid_scheme.cpp src/finite_volume.cpp src/density_error.cpp)
+add_library(prac15_grid src/euler.cpp src/grid_scheme.cpp src/grid_physics.cpp src/finite_volume.cpp
+    src/cross_scheme.cpp src/density_error.cpp)
 target_include_directories(prac15_grid PUBLIC include)
 target_link_libraries(prac15_grid PUBLIC prac15_riemann)
 
@@ -50,6 +51,12 @@ target_link_libraries(grid_tests PRIVATE prac15_grid prac15_config prac15_toro)
 add_test(NAME grid_tests COMMAND grid_tests WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 add_test(NAME grid_yaml COMMAND prac15 ${CMAKE_CURRENT_SOURCE_DIR}/examples/hw15a_sod.yaml)
 set_tests_properties(grid_yaml PROPERTIES PASS_REGULAR_EXPRESSION "replacements=0")
+add_test(NAME grid_yaml_viscous COMMAND prac15 ${CMAKE_CURRENT_SOURCE_DIR}/examples/viscous_boundaries.yaml)
+set_tests_properties(grid_yaml_viscous PROPERTIES
+    PASS_REGULAR_EXPRESSION "boundary_left=dirichlet boundary_right=robin viscosity=artificial")
+add_test(NAME grid_yaml_cross COMMAND prac15 ${CMAKE_CURRENT_SOURCE_DIR}/examples/cross_sod.yaml)
+set_tests_properties(grid_yaml_cross PROPERTIES
+    PASS_REGULAR_EXPRESSION "boundary_left=dirichlet boundary_right=robin viscosity=artificial.*mesh=lagrangian")
 
 add_executable(export_toro tools/export_toro.cpp)
 target_link_libraries(export_toro PRIVATE prac15_toro prac15_export)

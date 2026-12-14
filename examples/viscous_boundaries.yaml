@@ -1,0 +1,43 @@
+# Задача Сода с искусственной вязкостью и разными условиями на краях.
+gas:
+  gamma: 1.4
+method:
+  solver: exact
+  scheme: godunov
+domain:
+  x_min: 0.0
+  x_max: 1.0
+  discontinuity: 0.5
+  cells: 200
+time:
+  cfl: 0.35
+viscosity:
+  enabled: true
+  linear: 0.1
+  quadratic: 1.0
+initial:
+  left:
+    rho: 1.0
+    u: 0.0
+    p: 1.0
+  right:
+    rho: 0.125
+    u: 0.0
+    p: 0.1
+boundary:
+  left:
+    type: dirichlet
+    rho: 1.0
+    u: 0.0
+    p: 1.0
+  right:
+    type: robin
+    alpha: 1.0
+    beta: 0.1
+    rho: 0.125
+    u: 0.0
+    p: 0.1
+output:
+  destination: file
+  file: output/viscous_boundaries.csv
+  sample_time: 0.25

@@ -22,6 +22,14 @@ void add_wave_positions(std::vector<double>& points, const WaveInfo& wave, doubl
 
 } // namespace
 
+double density_total_variation(const Grid1D& grid) {
+    double variation = 0.0;
+    for (std::size_t i = 1; i < grid.cells.size(); ++i) {
+        variation += std::abs(grid.cells[i].rho - grid.cells[i - 1].rho);
+    }
+    return variation;
+}
+
 DensityComparison compare_density(const Grid1D& grid, const PrimitiveState& left,
                                   const PrimitiveState& right, double gamma,
                                   double discontinuity, double time) {
@@ -70,10 +78,10 @@ DensityComparison compare_density(const Grid1D& grid, const PrimitiveState& left
         result.l1_error += std::abs(numerical - reference);
         // Пункт 1.7 суммирует только скачки между соседними физическими ячейками.
         if (i > 0) {
-            result.tv_numerical += std::abs(numerical - grid.cells[i - 1].rho);
             result.tv_exact += std::abs(reference - result.exact_averages[i - 1]);
         }
     }
     result.l1_error /= grid.cells.size();
+    result.tv_numerical = density_total_variation(grid);
     return result;
 }
